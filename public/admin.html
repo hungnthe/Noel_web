@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Quản trị vòng quay Noel</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/admin.js"></script>
+</head>
+<body class="admin">
+  <a class="skip" href="#main">Đến nội dung</a>
+  <header class="topbar">
+    <div class="shell bar-inner">
+      <a class="wordmark" href="/" aria-label="Về trang vòng quay"><span class="mark"><svg aria-hidden="true"><use href="/icons.svg#snow"></use></svg></span>Noel may mắn</a>
+      <button class="outline" type="button" id="logout" hidden>Đăng xuất</button>
+    </div>
+  </header>
+  <main id="main" class="shell">
+    <p id="loading" role="status">Đang tải trang quản trị…</p>
+    <section class="entry-panel login" id="login" hidden>
+      <h1>Quản trị</h1>
+      <p>Đăng nhập để xem danh sách nhận quà và tải file phát voucher.</p>
+      <a class="btn primary site-sign-in" id="site-sign-in" href="/signin-with-chatgpt?return_to=%2Fadmin" target="_top" hidden>Đăng nhập bằng ChatGPT</a>
+      <form id="login-form">
+        <div class="field"><label for="password">Mật khẩu</label><input id="password" name="password" type="password" maxlength="512" autocomplete="current-password" required></div>
+        <p id="login-error" class="field-error" role="alert" hidden></p>
+        <button class="btn primary" type="submit">Đăng nhập</button>
+      </form>
+    </section>
+    <section id="dashboard" hidden>
+      <div class="dashboard-head">
+        <div><h1>Danh sách nhận quà</h1><p>Theo dõi lượt quay và trạng thái Messenger.</p></div>
+        <a class="btn primary" id="download" href="/api/admin/vouchers.csv"><svg aria-hidden="true"><use href="/icons.svg#download"></use></svg> Tải CSV phát voucher</a>
+      </div>
+      <div class="totals" aria-label="Tổng số theo trạng thái">
+        <span>Tổng lượt quay <strong id="total-all">0</strong></span>
+        <span>Đã gửi <strong id="total-sent">0</strong></span>
+        <span>Chờ gửi <strong id="total-pending">0</strong></span>
+        <span>Lỗi gửi <strong id="total-failed">0</strong></span>
+      </div>
+      <form class="filters" id="filters">
+        <div class="field search"><label for="search">Tìm khách hàng</label><input id="search" name="q" type="search" placeholder="Tên, số điện thoại, mã nhận" maxlength="100"></div>
+        <div class="field"><label for="status">Trạng thái Messenger</label><select id="status" name="status"><option value="">Tất cả trạng thái</option><option value="pending">Chờ xác nhận</option><option value="sending">Đang gửi</option><option value="sent">Đã gửi</option><option value="failed">Lỗi gửi</option></select></div>
+        <button class="outline" type="submit">Áp dụng bộ lọc</button>
+      </form>
+      <p id="dashboard-error" class="field-error" role="alert" hidden></p>
+      <div class="table-box" tabindex="0" role="region" aria-label="Bảng khách nhận quà">
+        <table>
+          <caption class="sr-only">Dữ liệu nhận quà Noel</caption>
+          <thead><tr><th scope="col">Họ và tên</th><th scope="col">SĐT</th><th scope="col">Năm sinh</th><th scope="col">PSID</th><th scope="col">Ad ID</th><th scope="col">Phần quà</th><th scope="col">Mã nhận</th><th scope="col">Messenger</th><th scope="col">Thời gian</th></tr></thead>
+          <tbody id="records"></tbody>
+        </table>
+      </div>
+      <div class="pagination"><button class="outline" type="button" id="previous">Trang trước</button><span id="page" aria-live="polite"></span><button class="outline" type="button" id="next">Trang sau</button></div>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "name": "vong-quay-noel",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server/local.mjs",
+    "dev": "node --watch --env-file-if-exists=.env server/local.mjs",
+    "build": "node server/build.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

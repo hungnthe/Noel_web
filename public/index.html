@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="vi" data-type="software" data-motion>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#f9f3e8">
+  <meta name="page-type" content="software">
+  <meta name="site-kind" content="gaming">
+  <title>Vòng quay Quà Noel</title>
+  <meta name="description" content="Thử vận may với vòng quay Noel và nhận thông tin quà tặng qua Messenger. Mỗi số điện thoại được quay một lần.">
+  <meta property="og:title" content="Vòng quay Quà Noel">
+  <meta property="og:description" content="Năm phần quà Giáng sinh đang chờ bạn.">
+  <meta property="og:type" content="website">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/game.js"></script>
+</head>
+<body class="campaign">
+  <a class="skip" href="#main">Đến nội dung</a>
+  <header class="topbar">
+    <div class="shell bar-inner">
+      <a class="wordmark" href="/" aria-label="Trang chủ Noel may mắn">
+        <span class="mark"><svg aria-hidden="true"><use href="/icons.svg#snow"></use></svg></span>
+        <span>Noel may mắn</span>
+      </a>
+      <button type="button" class="outline" id="rules-button"><svg aria-hidden="true"><use href="/icons.svg#info"></use></svg> Thể lệ</button>
+    </div>
+  </header>
+  <main class="stage" id="main">
+    <div class="shell stage-inner">
+      <div class="intro" data-enter>
+        <div class="headline">
+          <h1>Vòng quay<br><em>Quà Noel</em></h1>
+          <p class="lead">Một lượt quay cho mỗi số điện thoại. Quay xong, nhận thông tin quà qua Messenger.</p>
+        </div>
+        <div class="entry-panel">
+          <form id="entry" novalidate aria-labelledby="entry-title">
+            <h2 id="entry-title">Thông tin tham gia</h2>
+            <div class="field">
+              <label for="name">Họ và tên</label>
+              <input id="name" name="name" autocomplete="name" maxlength="100" placeholder="Nhập họ và tên" required aria-describedby="name-error">
+              <small id="name-error" class="field-error" hidden></small>
+            </div>
+            <div class="field-pair">
+              <div class="field">
+                <label for="phone">Số điện thoại</label>
+                <input id="phone" name="phone" type="tel" autocomplete="tel" maxlength="30" placeholder="Nhập số điện thoại" required aria-describedby="phone-error">
+                <small id="phone-error" class="field-error" hidden></small>
+              </div>
+              <div class="field">
+                <label for="birthYear">Năm sinh</label>
+                <input id="birthYear" name="birthYear" inputmode="numeric" autocomplete="bday-year" maxlength="4" placeholder="VD 1998" required aria-describedby="birthYear-error">
+                <small id="birthYear-error" class="field-error" hidden></small>
+              </div>
+            </div>
+            <label for="consent" class="consent"><input id="consent" name="consent" type="checkbox" required aria-describedby="consent-error"><span>Tôi đồng ý cung cấp thông tin để xác nhận lượt chơi và nhận quà.</span></label>
+            <small id="consent-error" class="field-error" hidden></small>
+            <p id="form-error" class="field-error" role="alert" hidden></p>
+            <button class="btn primary spin-action" type="submit" disabled><svg aria-hidden="true"><use href="/icons.svg#gift"></use></svg><span>Quay nhận quà</span></button>
+          </form>
+          <div id="result" class="result" hidden>
+            <h2 id="result-title" tabindex="-1">Bạn đã trúng quà!</h2>
+            <p id="prize-name" class="prize-name"></p>
+            <p id="message-status" class="message-status" role="status"></p>
+            <a class="btn primary messenger" id="messenger-link" target="_blank" rel="noopener noreferrer" hidden><svg aria-hidden="true"><use href="/icons.svg#chat"></use></svg> Mở Messenger nhận quà</a>
+            <div class="claim-row">
+              <div><span class="code-label">Mã nhận quà</span><code id="claim-code"></code></div>
+              <button id="copy-button" type="button" class="outline">Sao chép</button>
+            </div>
+            <p id="copy-status" class="sr-only" role="status"></p>
+          </div>
+        </div>
+        <noscript><p class="field-error">Bạn cần bật JavaScript để quay và nhận quà.</p></noscript>
+      </div>
+      <section class="wheel-area" aria-label="Vòng quay năm phần quà" data-moment="wheel">
+        <div class="wheel-stage" id="wheel-stage">
+          <svg class="spark spark-top" aria-hidden="true"><use href="/icons.svg#spark"></use></svg>
+          <svg class="spark spark-right" aria-hidden="true"><use href="/icons.svg#spark"></use></svg>
+          <svg class="spark spark-left" aria-hidden="true"><use href="/icons.svg#spark"></use></svg>
+          <div class="wheel-bezel" aria-hidden="true">
+            <canvas width="560" height="560" id="wheel"></canvas>
+          </div>
+          <div class="wheel-center" aria-hidden="true"><svg><use href="/icons.svg#snow"></use></svg></div>
+          <span class="wheel-pointer" aria-hidden="true"></span>
+        </div>
+        <div class="wheel-note"><span></span><svg aria-hidden="true"><use href="/icons.svg#spark"></use></svg><p id="wheel-label">5 phần quà Noel</p><svg aria-hidden="true"><use href="/icons.svg#spark"></use></svg><span></span></div>
+      </section>
+    </div>
+  </main>
+  <footer class="footer">
+    <div class="shell bar-inner">
+      <span>Vòng quay Quà Noel</span>
+      <a href="/admin">Trang quản trị</a>
+    </div>
+  </footer>
+  <dialog id="rules" aria-labelledby="rules-title">
+    <div class="dialog-top"><h2 id="rules-title">Thể lệ vòng quay</h2><form method="dialog"><button class="outline close" aria-label="Đóng thể lệ"><svg aria-hidden="true"><use href="/icons.svg#close"></use></svg></button></form></div>
+    <ol>
+      <li>Nhập họ tên, số điện thoại và năm sinh. Mỗi số điện thoại được quay một lần.</li>
+      <li>Quay để nhận ngẫu nhiên một trong năm phần quà.</li>
+      <li>Sao chép mã nhận quà, mở Messenger từ trang kết quả rồi gửi mã cho Fanpage.</li>
+    </ol>
+    <h3>Danh sách quà</h3>
+    <ul id="prize-list"></ul>
+    <p>Thông tin bạn nhập được dùng để quản lý lượt chơi, đối chiếu và phát quà. Hệ thống lưu PSID khi bạn nhận quà qua Messenger và lưu Ad ID khi có thông tin nguồn quảng cáo.</p>
+  </dialog>
+</body>
+</html>

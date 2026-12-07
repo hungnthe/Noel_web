@@ -1,0 +1,30 @@
+# Vòng quay Quà Noel
+
+Minigame tiếng Việt với năm phần quà mẫu có tỷ lệ bằng nhau. Máy chủ chọn quà và SQLite bảo đảm mỗi số di động Việt Nam chỉ được quay một lần. Số bắt đầu bằng `0`, `+84`, `0084` và `84` được quy về cùng một định dạng. Tên quà, nhãn vòng quay và trọng số nằm trong `server/prizes.mjs`.
+
+## Chạy từ thư mục dự án
+
+Cần Node.js 24 trở lên. Khi thiết lập trên máy khác, sao chép `.env.example` thành `.env` và đặt `ADMIN_PASSWORD` cùng `PANCAKE_WEBHOOK_TOKEN` cho máy đó. `.env` chứa mật khẩu và token riêng của máy chủ, được Git bỏ qua.
+
+```powershell
+npm.cmd start
+```
+
+Mở `http://127.0.0.1:3000` để chơi và `http://127.0.0.1:3000/admin` để quản trị bằng `ADMIN_PASSWORD` trong `.env`. Nếu chưa đặt mật khẩu, bản chạy thử trên localhost in mật khẩu tạm khi khởi động. Dữ liệu nằm tại `data/noel.sqlite` trừ khi thay `DATA_DIR`. Dùng một `DATA_DIR` riêng nếu muốn tách lượt quay thử khỏi chiến dịch.
+
+Trang quản trị có tìm kiếm, lọc trạng thái, phân trang và tải CSV UTF-8 theo bộ lọc hiện tại. CSV gồm tên, SĐT, năm sinh, PSID, Ad ID, nguồn Ad ID, quà, mã nhận và trạng thái Messenger. Khi nhập vào Excel, đặt kiểu **Văn bản** cho SĐT, PSID và Ad ID để giữ số 0 ở đầu và chữ số của ID dài.
+
+## Gửi tin nhận quà qua Pancake
+
+1. Trong `.env`, điền `PANCAKE_PAGE_ID` bằng dãy số ở mục **Tính minh bạch của Trang** trên Facebook. Điền `PANCAKE_PAGE_TOKEN` bằng **Token API công khai** trong **Pancake → Fanpage → Cài đặt → Công cụ**. Dùng token hiện có nếu trang đã cấp token cho API.
+2. Giữ `PANCAKE_WEBHOOK_TOKEN` đã tạo, hoặc dùng chuỗi ngẫu nhiên 32–128 ký tự gồm chữ, số, dấu gạch ngang hoặc gạch dưới khi thiết lập máy khác. Để Pancake gọi được webhook, đưa máy chủ này ra một URL HTTPS trên hạ tầng của bạn. Ví dụ, dùng reverse proxy HTTPS chuyển tiếp đến cổng Node. Đặt `PUBLIC_ORIGIN` trong `.env` bằng địa chỉ gốc HTTPS đó rồi khởi động lại Node. Khi proxy và Node chạy cùng máy có thể giữ `HOST=127.0.0.1`.
+3. Mở **Pancake → Fanpage → Cài đặt → Công cụ → Webhook**. Nhập `https://TEN-MIEN-CUA-BAN/api/pancake/webhook?key=CHUOI_NGAU_NHIEN` với giá trị `PANCAKE_WEBHOOK_TOKEN` trong `.env`. Bật sự kiện **Messaging / Tin nhắn** rồi xác minh và lưu. Nếu Fanpage đã có webhook phục vụ hệ thống khác, xác định cách chuyển tiếp sự kiện trước khi thay URL. Giữ URL đầy đủ trong cài đặt Webhook vì nó có khóa xác thực.
+4. Quay một lượt thử. Từ màn hình kết quả, sao chép mã `NOEL-…`, mở Messenger và gửi mã cho Fanpage. Website kiểm tra tin nhắn trong hội thoại Pancake, lưu PSID của người gửi và trả lời thông tin quà trong cùng hội thoại. Đối chiếu tin nhắn trong Pancake, trạng thái **Đã gửi** và PSID trong CSV. Nếu báo lỗi gửi, khách có thể gửi lại mã để thử lại.
+
+Với quảng cáo dẫn thẳng đến web, truyền `ad_id={{ad.id}}` trong URL quảng cáo. CSV ghi nguồn `url`. Nếu URL thiếu Ad ID, website kiểm tra lượt nhấp quảng cáo của chính khách đó mà Pancake ghi nhận trong 24 giờ trước khi quay. Nếu có, CSV dùng Ad ID gần nhất với nguồn `messenger`. Ad ID để trống khi không có dữ liệu nguồn.
+
+Bản thử chưa cấu hình Pancake vẫn chạy vòng quay và xuất CSV. Tài liệu [Công cụ trong Pancake](https://docs.pancake.biz/pancake/st-f7/st-p6?lang=vi), [Pancake API](https://developer.pancake.biz/) và [Pancake Webhook](https://developer.pancake.biz/webhook).
+
+## Hình nền
+
+`public/noel.webp` được tạo bằng ImageGen tích hợp và nén WebP. Đề bài hình ảnh dùng cành thông, quả châu vàng, ruy băng đỏ và hộp quà chụp tĩnh vật trên nền giấy ngà, để trống vùng giữa dành cho nội dung, không có chữ hoặc vòng quay trong ảnh.
