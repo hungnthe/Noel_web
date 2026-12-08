@@ -4,7 +4,7 @@ import { mkdir, readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { DatabaseSync } from 'node:sqlite';
-import { api, pancakeReady } from './app.mjs';
+import { api, localDemoSessionKey, pancakeReady } from './app.mjs';
 import { assetPath, assetResponse, failure, protect } from './http.mjs';
 
 const env = { ...process.env };
@@ -23,7 +23,10 @@ if (!env.ADMIN_PASSWORD && demo) {
   env.ADMIN_PASSWORD = randomBytes(18).toString('base64url');
   console.log(`Mật khẩu quản trị tạm thời: ${env.ADMIN_PASSWORD}`);
 }
-if (!env.ADMIN_PASSWORD || env.ADMIN_PASSWORD.length < 16) throw new Error('ADMIN_PASSWORD cần ít nhất 16 ký tự.');
+if (!env.ADMIN_PASSWORD || env.ADMIN_PASSWORD.length < 16) {
+  if (!demo) throw new Error('ADMIN_PASSWORD cần ít nhất 16 ký tự.');
+  env[localDemoSessionKey] = randomBytes(32).toString('base64url');
+}
 
 const dataDir = env.DATA_DIR || './data';
 await mkdir(dataDir, { recursive: true });

@@ -34,7 +34,7 @@ function render(data) {
   records.replaceChildren();
   for (const record of data.records) {
     const row = records.insertRow();
-    const cells = [record.name, record.phone, record.birth_year, record.psid, record.ad_id, record.prize_name, record.claim_code, statuses[record.message_status], dateFormat.format(record.created_at)];
+    const cells = [record.name, record.phone, record.birth_year, record.psid, record.ad_id, record.prize_name, record.claim_code, statuses[record.message_status], dateFormat.format(record.created_at), record.mode_name, record.box_name];
     for (const [index, value] of cells.entries()) {
       const cell = row.insertCell();
       if (index === 6) {
@@ -50,9 +50,9 @@ function render(data) {
   }
   if (!data.records.length) {
     const cell = records.insertRow().insertCell();
-    cell.colSpan = 9;
+    cell.colSpan = 11;
     cell.className = 'admin-empty';
-    cell.textContent = filters.size ? 'Không có lượt quay khớp bộ lọc.' : 'Chưa có lượt quay.';
+    cell.textContent = filters.size ? 'Không có lượt chơi khớp bộ lọc.' : 'Chưa có lượt chơi.';
   }
   page = data.page;
   $('page').textContent = `Trang ${data.page}/${data.pages}`;

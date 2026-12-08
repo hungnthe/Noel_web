@@ -14,6 +14,7 @@
   <meta property="og:type" content="website">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/gift-preview.css">
   <script type="module" src="/game.js"></script>
 </head>
 <body class="campaign">
@@ -24,17 +25,21 @@
         <span class="mark"><svg aria-hidden="true"><use href="/icons.svg#snow"></use></svg></span>
         <span>Noel may mắn</span>
       </a>
+      <nav class="play-modes" aria-label="Chọn cách chơi" hidden>
+        <a id="mode-wheel" href="#vong-quay" aria-current="page"><svg aria-hidden="true"><use href="/icons.svg#wheel"></use></svg>Vòng quay</a>
+        <a id="mode-gifts" href="#hop-qua"><svg aria-hidden="true"><use href="/icons.svg#gift"></use></svg>Hộp quà bí mật</a>
+      </nav>
       <button type="button" class="outline" id="rules-button"><svg aria-hidden="true"><use href="/icons.svg#info"></use></svg> Thể lệ</button>
     </div>
   </header>
   <main class="stage" id="main">
-    <div class="shell stage-inner">
+    <div class="shell stage-inner" id="wheel-screen">
       <div class="intro" data-enter>
         <div class="headline">
           <h1>Vòng quay<br><em>Quà Noel</em></h1>
-          <p class="lead">Một lượt quay cho mỗi số điện thoại. Quay xong, nhận thông tin quà qua Messenger.</p>
+          <p class="lead">Mỗi số điện thoại có một lượt chơi. Chọn quay vòng quay hoặc mở một hộp quà.</p>
         </div>
-        <div class="entry-panel">
+        <div class="entry-panel" id="wheel-entry-panel">
           <form id="entry" novalidate aria-labelledby="entry-title">
             <h2 id="entry-title">Thông tin tham gia</h2>
             <div class="field">
@@ -69,6 +74,7 @@
               <button id="copy-button" type="button" class="outline">Sao chép</button>
             </div>
             <p id="copy-status" class="sr-only" role="status"></p>
+            <button id="new-player" class="outline" type="button">Dùng số điện thoại khác</button>
           </div>
         </div>
         <noscript><p class="field-error">Bạn cần bật JavaScript để quay và nhận quà.</p></noscript>
@@ -87,23 +93,59 @@
         <div class="wheel-note"><span></span><svg aria-hidden="true"><use href="/icons.svg#spark"></use></svg><p id="wheel-label">5 phần quà Noel</p><svg aria-hidden="true"><use href="/icons.svg#spark"></use></svg><span></span></div>
       </section>
     </div>
+    <section class="shell gift-screen" id="gift-screen" aria-labelledby="gift-title" hidden>
+      <div class="gift-heading">
+        <h1 id="gift-title">Hộp quà <em>bí mật</em></h1>
+        <p id="gift-intro">Chọn chiếc hộp bạn thích, điền thông tin rồi mở để nhận quà.</p>
+      </div>
+      <form id="gift-form" class="gift-form">
+        <fieldset class="gift-options">
+          <legend class="sr-only">Chọn một trong ba hộp quà</legend>
+          <label class="gift-choice">
+            <input type="radio" name="box" value="red" class="sr-only">
+            <img src="/gift-red.webp" width="420" height="420" loading="lazy" alt="">
+            <span class="gift-name"><span class="gift-radio" aria-hidden="true"></span>Đỏ nhung</span>
+          </label>
+          <label class="gift-choice">
+            <input type="radio" name="box" value="green" class="sr-only">
+            <img src="/gift-green.webp" width="420" height="420" loading="lazy" alt="">
+            <span class="gift-name"><span class="gift-radio" aria-hidden="true"></span>Xanh thông</span>
+          </label>
+          <label class="gift-choice">
+            <input type="radio" name="box" value="cream" class="sr-only">
+            <img src="/gift-cream.webp" width="420" height="420" loading="lazy" alt="">
+            <span class="gift-name"><span class="gift-radio" aria-hidden="true"></span>Kem tuyết</span>
+          </label>
+        </fieldset>
+        <button id="open-gift" type="submit" class="btn primary gift-action" disabled>Tiếp tục</button>
+        <p class="gift-note" id="gift-note" role="status">Mỗi số điện thoại có một lượt chơi, dùng cho vòng quay hoặc hộp quà.</p>
+      </form>
+      <div id="gift-entry-panel" class="entry-panel" hidden></div>
+      <div id="gift-reveal" hidden>
+        <div class="gift-ticket">
+          <div class="gift-stub"><img id="opened-box" src="/gift-red.webp" loading="lazy" width="112" height="112" alt=""><span id="opened-name"></span></div>
+          <div class="gift-ticket-body" id="gift-ticket-body"></div>
+        </div>
+      </div>
+    </section>
   </main>
   <footer class="footer">
     <div class="shell bar-inner">
-      <span>Vòng quay Quà Noel</span>
+      <span>Noel may mắn</span>
       <a href="/admin">Trang quản trị</a>
     </div>
   </footer>
   <dialog id="rules" aria-labelledby="rules-title">
     <div class="dialog-top"><h2 id="rules-title">Thể lệ vòng quay</h2><form method="dialog"><button class="outline close" aria-label="Đóng thể lệ"><svg aria-hidden="true"><use href="/icons.svg#close"></use></svg></button></form></div>
-    <ol>
-      <li>Nhập họ tên, số điện thoại và năm sinh. Mỗi số điện thoại được quay một lần.</li>
+    <ol id="wheel-rules">
+      <li>Nhập họ tên, số điện thoại và năm sinh. Mỗi số điện thoại có một lượt chung cho vòng quay và hộp quà.</li>
       <li>Quay để nhận ngẫu nhiên một trong năm phần quà.</li>
       <li>Sao chép mã nhận quà, mở Messenger từ trang kết quả rồi gửi mã cho Fanpage.</li>
     </ol>
+    <p id="gift-rules" hidden>Chọn một trong ba hộp và bấm “Tiếp tục”. Điền thông tin rồi bấm “Mở hộp nhận quà”. Máy chủ chọn quà ngẫu nhiên và cấp mã nhận. Mỗi số điện thoại chỉ có một lượt cho cả hai cách chơi.</p>
     <h3>Danh sách quà</h3>
     <ul id="prize-list"></ul>
-    <p>Thông tin bạn nhập được dùng để quản lý lượt chơi, đối chiếu và phát quà. Hệ thống lưu PSID khi bạn nhận quà qua Messenger và lưu Ad ID khi có thông tin nguồn quảng cáo.</p>
+    <p id="wheel-data-note">Thông tin bạn nhập được dùng để quản lý lượt chơi, đối chiếu và phát quà. Hệ thống lưu PSID khi bạn nhận quà qua Messenger và lưu Ad ID khi có thông tin nguồn quảng cáo.</p>
   </dialog>
 </body>
 </html>

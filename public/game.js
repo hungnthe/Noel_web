@@ -23,6 +23,80 @@ let token;
 try { token = localStorage.getItem(storageKey); } catch { /* The current tab can still play. */ }
 const adId = new URLSearchParams(location.search).get('ad_id');
 
+const giftForm = $('gift-form');
+const openGift = $('open-gift');
+const modeLinks = document.querySelector('.play-modes');
+const giftIntro = $('gift-intro').textContent;
+let activeMode = 'wheel';
+let ready = false;
+let giftEntryOpen = false;
+
+function showMode() {
+  if (currentResult || busy) {
+    activeMode = currentResult?.mode ?? activeMode;
+    const hash = activeMode === 'gift' ? '#hop-qua' : '#vong-quay';
+    if (location.hash !== hash) history.replaceState(null, '', hash);
+  } else if (!location.hash || ['#vong-quay', '#hop-qua'].includes(location.hash)) {
+    activeMode = location.hash === '#hop-qua' ? 'gift' : 'wheel';
+  }
+  const gifts = activeMode === 'gift';
+  $('wheel-screen').hidden = gifts;
+  $('gift-screen').hidden = !gifts;
+  $('wheel-rules').hidden = gifts;
+  $('gift-rules').hidden = !gifts;
+  $('rules-title').textContent = gifts ? 'Cách mở hộp quà' : 'Thể lệ vòng quay';
+  document.title = gifts ? 'Hộp quà bí mật · Noel may mắn' : 'Vòng quay Quà Noel';
+  $(gifts ? 'mode-gifts' : 'mode-wheel').setAttribute('aria-current', 'page');
+  $(gifts ? 'mode-wheel' : 'mode-gifts').removeAttribute('aria-current');
+  modeLinks.hidden = Boolean(currentResult);
+  modeLinks.inert = busy;
+  giftForm.hidden = Boolean(currentResult);
+  giftForm.querySelector('fieldset').disabled = busy;
+  openGift.hidden = giftEntryOpen;
+  openGift.disabled = !ready || !giftForm.elements.box.value;
+  $('gift-entry-panel').hidden = !giftEntryOpen || Boolean(currentResult);
+  $('gift-reveal').hidden = !currentResult || !gifts;
+  const formPanel = $(gifts ? 'gift-entry-panel' : 'wheel-entry-panel');
+  if (form.parentNode !== formPanel) formPanel.prepend(form);
+  form.hidden = Boolean(currentResult);
+  submit.disabled = !ready || busy || Boolean(currentResult);
+  if (gifts) submitLabel.textContent = busy ? 'Đang mở hộp…' : 'Mở hộp nhận quà';
+  else submitLabel.textContent = busy ? 'Đang quay…' : 'Quay nhận quà';
+}
+
+giftForm.addEventListener('change', showMode);
+giftForm.addEventListener('submit', event => {
+  event.preventDefault();
+  if (!giftForm.elements.box.value || !ready || busy || currentResult) return;
+  giftEntryOpen = true;
+  showMode();
+  $('name').focus();
+});
+
+$('new-player').addEventListener('click', () => {
+  clearInterval(poll);
+  remember(null);
+  currentResult = null;
+  giftEntryOpen = false;
+  form.reset();
+  giftForm.reset();
+  $('result').hidden = true;
+  $('gift-intro').textContent = giftIntro;
+  $('wheel-label').textContent = `${prizes.length} phần quà Noel`;
+  $('copy-button').textContent = 'Sao chép';
+  $('copy-status').textContent = '';
+  document.querySelector('.wheel-area').classList.remove('won');
+  settledAngle = 0;
+  drawWheel();
+  showError('');
+  showMode();
+  if (activeMode === 'gift') giftForm.querySelector('input').focus();
+  else $('name').focus();
+});
+
+window.addEventListener('hashchange', showMode);
+showMode();
+
 function remember(value) {
   token = value;
   try {
@@ -126,7 +200,7 @@ function syncMessage(result) {
     sent: 'Thông tin quà đã được gửi qua Messenger.',
     failed: 'Tin nhắn chưa gửi được. Hãy mở Messenger và gửi lại mã nhận quà cho Fanpage.',
   };
-  const status = result.messengerUrl ? descriptions[result.messageStatus] : 'Đây là lượt quay thử. Tính năng nhận quà sẽ khả dụng sau khi kết nối Pancake.';
+  const status = result.messengerUrl ? descriptions[result.messageStatus] : 'Hãy giữ mã bên dưới để đối chiếu khi nhận quà.';
   if ($('message-status').textContent !== status) $('message-status').textContent = status;
 }
 
@@ -140,25 +214,37 @@ async function readPlay() {
 async function refreshMessage() {
   try {
     const state = await readPlay();
-    if (!state) return;
+    if (!state || state.code !== currentResult?.code) return;
     syncMessage(state);
     if (state.messageStatus === 'sent') clearInterval(poll);
   } catch { /* The claim code remains available while offline. */ }
 }
 
 async function showResult(result, animate) {
+  if (result.mode === 'gift') {
+    const choice = giftForm.elements.box;
+    choice.value = result.box;
+    const label = giftForm.querySelector('input:checked').closest('label');
+    $('opened-box').src = label.querySelector('img').src;
+    $('opened-name').textContent = label.querySelector('.gift-name').textContent;
+    $('gift-intro').textContent = 'Chiếc hộp bạn chọn đã mở!';
+    $('gift-ticket-body').append($('result'));
+  } else {
+    if (animate && innerWidth <= 740) $('wheel-stage').scrollIntoView({ behavior: motion.matches ? 'instant' : 'smooth', block: 'center' });
+    await stopAt(result.index, animate);
+    $('wheel-entry-panel').append($('result'));
+    $('wheel-label').textContent = 'Quà của bạn';
+    if (animate) document.querySelector('.wheel-area').classList.add('won');
+  }
   currentResult = result;
-  await stopAt(result.index, animate);
-  form.hidden = true;
+  showMode();
   $('prize-name').textContent = result.prize;
   $('claim-code').textContent = result.code;
   syncMessage(result);
   $('result').hidden = false;
-  $('wheel-label').textContent = 'Quà của bạn';
   if (animate) {
     $('result-title').focus({ preventScroll: true });
     $('result').scrollIntoView({ behavior: motion.matches ? 'instant' : 'smooth', block: 'nearest' });
-    document.querySelector('.wheel-area').classList.add('won');
   }
   if (result.messengerUrl && result.messageStatus !== 'sent') {
     poll = setInterval(() => { if (!document.hidden) refreshMessage(); }, 6500);
@@ -167,7 +253,9 @@ async function showResult(result, animate) {
 
 form.addEventListener('submit', async event => {
   event.preventDefault();
-  if (busy || !prizes.length) return;
+  if (busy || !ready || currentResult) return;
+  const box = activeMode === 'gift' ? giftForm.elements.box.value : null;
+  if (activeMode === 'gift' && (!box || !giftEntryOpen)) return;
   showError('');
   const values = new FormData(form);
   const fields = {};
@@ -179,24 +267,22 @@ form.addEventListener('submit', async event => {
 
   remember(token || crypto.randomUUID());
   busy = true;
-  submit.disabled = true;
-  submitLabel.textContent = 'Đang quay…';
+  showMode();
   form.setAttribute('aria-busy', 'true');
   try {
-    const response = await fetch('/api/spin', {
+    const response = await fetch('/api/play', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ name: values.get('name'), phone: values.get('phone'), birthYear: values.get('birthYear'), consent: true, token, adId }),
+      body: JSON.stringify({ mode: activeMode, box, name: values.get('name'), phone: values.get('phone'), birthYear: values.get('birthYear'), consent: true, token, adId }),
     });
     const body = await response.json();
+    if (response.status === 409 && body.result) return await showResult(body.result, false);
     if (!response.ok) return showError(body.error, body.fields);
-    if (innerWidth <= 740) $('wheel-stage').scrollIntoView({ behavior: motion.matches ? 'instant' : 'smooth', block: 'center' });
     await showResult(body, true);
   } catch {
-    showError('Chưa kết nối được. Bạn thử quay lại nhé.');
+    showError('Chưa nhận được kết quả. Hãy thử lại để kiểm tra lượt chơi của bạn.');
   } finally {
     busy = false;
-    submit.disabled = false;
-    submitLabel.textContent = 'Quay nhận quà';
+    showMode();
     form.removeAttribute('aria-busy');
   }
 });
@@ -227,7 +313,8 @@ async function init() {
     if (!response.ok) throw new Error('Could not load config');
     const config = await response.json();
     prizes = config.prizes;
-    if (!config.messengerEnabled) $('wheel-label').textContent = '5 phần quà mẫu';
+    if (!prizes.length) throw new Error('Empty prize list');
+    $('wheel-label').textContent = `${prizes.length} phần quà Noel`;
     drawWheel();
     document.fonts.load('600 22px "Be Vietnam Pro"', 'Miễn phí vận chuyển').then(drawWheel).catch(() => {});
     for (const prize of prizes) {
@@ -240,9 +327,12 @@ async function init() {
       if (result) await showResult(result, false);
       // Keep the key after a missing read so an interrupted submission can be retried safely.
     }
-    submit.disabled = false;
+    ready = true;
+    showMode();
   } catch {
-    showError('Chưa tải được vòng quay. Vui lòng tải lại trang.');
+    const message = 'Chưa tải được thông tin lượt chơi. Vui lòng tải lại trang.';
+    $('gift-note').textContent = message;
+    showError(message);
   }
 }
 

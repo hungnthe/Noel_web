@@ -7,6 +7,7 @@ const claimKey = /^NOEL-[A-F0-9]{16}$/;
 const digits = /^\d{1,32}$/;
 const webhookKey = /^[a-zA-Z0-9_-]{32,128}$/;
 const states = ['pending', 'sending', 'sent', 'failed'];
+const giftBoxes = { red: 'Đỏ nhung', green: 'Xanh thông', cream: 'Kem tuyết' };
 
 function hex(bytes) {
   return Array.from(new Uint8Array(bytes), value => value.toString(16).padStart(2, '0')).join('');
@@ -81,6 +82,8 @@ export function pancakeReady(env) {
 
 function publicResult(row, env) {
   return {
+    mode: row.gift_box ? 'gift' : 'wheel',
+    box: row.gift_box,
     prize: row.prize_name,
     index: row.prize_index,
     code: row.claim_code,
@@ -89,7 +92,14 @@ function publicResult(row, env) {
   };
 }
 
-async function spin(body, db, env) {
+async function createPlay(body, db, env) {
+  const isGift = body.mode === 'gift';
+  const validGift = isGift && typeof body.box === 'string' && Object.hasOwn(giftBoxes, body.box);
+  const validWheel = body.mode === 'wheel' && body.box == null;
+  if (!validGift && !validWheel) {
+    return reply({ error: 'Hãy chọn cách chơi và hộp quà hợp lệ.' }, 422);
+  }
+  const box = isGift ? body.box : null;
   const name = typeof body.name === 'string' ? body.name.normalize('NFC').trim().replace(/\s+/g, ' ') : '';
   const phone = normalizePhone(body.phone);
   const year = /^\d{4}$/.test(String(body.birthYear)) ? Number(body.birthYear) : 0;
@@ -106,18 +116,25 @@ async function spin(body, db, env) {
   const index = randomPrize();
   const prize = prizes[index];
   const code = `NOEL-${hex(crypto.getRandomValues(new Uint8Array(8))).toUpperCase()}`;
-  await db.run(`INSERT INTO plays (token, name, phone, birth_year, prize_id, prize_name, prize_index, claim_code, ad_id, ad_source, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
-    token, name, phone, year, prize.id, prize.name, index, code, adId, adId ? 'url' : null, Date.now());
+  await db.run(`INSERT INTO plays (token, name, phone, birth_year, prize_id, prize_name, prize_index, claim_code, ad_id, ad_source, created_at, gift_box)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+    token, name, phone, year, prize.id, prize.name, index, code, adId, adId ? 'url' : null, Date.now(), box);
   const row = await db.first('SELECT * FROM plays WHERE token = ? AND phone = ?', token, phone);
-  if (row) return reply(publicResult(row, env));
+  if (row) {
+    const result = publicResult(row, env);
+    if (row.gift_box !== box) return reply({ error: 'Bạn đã dùng lượt chơi.', result }, 409);
+    return reply(result);
+  }
   const existing = await db.first('SELECT 1 FROM plays WHERE phone = ? OR token = ?', phone, token);
-  if (existing) return reply({ error: 'Số điện thoại này đã dùng lượt quay.', fields: { phone: 'Số điện thoại này đã tham gia.' } }, 409);
-  return reply({ error: 'Chưa thể lưu lượt quay. Bạn thử lại nhé.' }, 503);
+  if (existing) return reply({ error: 'Lượt chơi đã được sử dụng.', fields: { phone: 'Mỗi số điện thoại chỉ được quay hoặc mở hộp một lần.' } }, 409);
+  return reply({ error: 'Chưa thể lưu lượt chơi. Bạn thử lại nhé.' }, 503);
 }
 
-function adminEnabled(env) {
-  return typeof env.ADMIN_PASSWORD === 'string' && env.ADMIN_PASSWORD.length >= 16;
+export const localDemoSessionKey = Symbol('localDemoSessionKey');
+
+function adminSessionKey(env) {
+  if (env[localDemoSessionKey]) return env[localDemoSessionKey];
+  return typeof env.ADMIN_PASSWORD === 'string' && env.ADMIN_PASSWORD.length >= 16 ? env.ADMIN_PASSWORD : null;
 }
 
 function isSiteOwner(request, env) {
@@ -131,15 +148,17 @@ function adminCookie(value, maxAge, url) {
 }
 
 async function isAdmin(request, env) {
-  if (!adminEnabled(env)) return false;
+  const sessionKey = adminSessionKey(env);
+  if (!sessionKey) return false;
   const cookie = (request.headers.get('cookie') ?? '').match(/(?:^|;\s*)noel_admin=(\d{13}\.[a-f0-9]{64})(?:;|$)/)?.[1];
   if (!cookie) return false;
   const [expiration, signature] = cookie.split('.');
-  return Number(expiration) > Date.now() && equal(signature, await sign(env.ADMIN_PASSWORD, `admin:${expiration}`));
+  return Number(expiration) > Date.now() && equal(signature, await sign(sessionKey, `admin:${expiration}`));
 }
 
 async function login(body, db, env, url, client) {
-  if (!adminEnabled(env)) return reply({ error: 'Quản trị chưa được bật. Cần cấu hình mật khẩu quản trị.' }, 503);
+  const sessionKey = adminSessionKey(env);
+  if (!sessionKey) return reply({ error: 'Quản trị chưa được bật. Cần cấu hình mật khẩu quản trị.' }, 503);
   const now = Date.now();
   const attempts = await db.first('SELECT count, until FROM admin_failures WHERE client = ?', client);
   if (attempts?.until > now && attempts.count >= 8) return reply({ error: 'Thử đăng nhập lại sau 15 phút.' }, 429);
@@ -152,7 +171,7 @@ async function login(body, db, env, url, client) {
   }
   await db.run('DELETE FROM admin_failures WHERE client = ?', client);
   const expires = now + 8 * hour;
-  const value = `${expires}.${await sign(env.ADMIN_PASSWORD, `admin:${expires}`)}`;
+  const value = `${expires}.${await sign(sessionKey, `admin:${expires}`)}`;
   return reply({ ok: true }, 200, { 'set-cookie': adminCookie(value, 8 * 3600, url) });
 }
 
@@ -176,12 +195,13 @@ async function adminData(url, db, platformOwned) {
     args.push(q, q, q);
   }
   const where = conditions.length ? ` WHERE ${conditions.join(' AND ')}` : '';
-  const select = `SELECT name, phone, birth_year, psid, ad_id, ad_source, prize_name, claim_code, message_status, created_at, message_sent_at FROM plays${where} ORDER BY created_at DESC, token DESC`;
+  const select = `SELECT name, phone, birth_year, psid, ad_id, ad_source, prize_name, claim_code, message_status, created_at, message_sent_at, gift_box FROM plays${where} ORDER BY created_at DESC, token DESC`;
+  const playDetails = row => ({ ...row, mode_name: row.gift_box ? 'Mở hộp quà' : 'Vòng quay', box_name: giftBoxes[row.gift_box] ?? null });
   if (url.pathname.endsWith('.csv')) {
-    const records = await db.all(select, ...args);
-    const headings = ['Tên', 'SĐT', 'Năm sinh', 'PSID', 'Ad ID', 'Nguồn Ad ID', 'Phần quà', 'Mã nhận', 'Trạng thái Messenger', 'Lượt quay (UTC)', 'Đã gửi (UTC)'];
+    const records = (await db.all(select, ...args)).map(playDetails);
+    const headings = ['Tên', 'SĐT', 'Năm sinh', 'PSID', 'Ad ID', 'Nguồn Ad ID', 'Phần quà', 'Mã nhận', 'Trạng thái Messenger', 'Lượt chơi (UTC)', 'Đã gửi (UTC)', 'Cách chơi', 'Hộp đã chọn'];
     const format = row => [row.name, row.phone, row.birth_year, row.psid, row.ad_id, row.ad_source, row.prize_name, row.claim_code,
-      row.message_status, new Date(row.created_at).toISOString(), row.message_sent_at ? new Date(row.message_sent_at).toISOString() : ''];
+      row.message_status, new Date(row.created_at).toISOString(), row.message_sent_at ? new Date(row.message_sent_at).toISOString() : '', row.mode_name, row.box_name];
     const csv = [headings, ...records.map(format)].map(line => line.map(csvCell).join(',')).join('\r\n');
     return new Response(`\uFEFF${csv}\r\n`, { headers: {
       'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="phat-voucher-noel.csv"', 'cache-control': 'no-store',
@@ -194,7 +214,7 @@ async function adminData(url, db, platformOwned) {
     db.all(`${select} LIMIT 25 OFFSET ?`, ...args, (page - 1) * 25),
     db.all('SELECT message_status AS status, COUNT(*) AS count FROM plays GROUP BY message_status'),
   ]);
-  return reply({ records, totals: Object.fromEntries(totals.map(row => [row.status, row.count])), count, page, pages, platformOwned });
+  return reply({ records: records.map(playDetails), totals: Object.fromEntries(totals.map(row => [row.status, row.count])), count, page, pages, platformOwned });
 }
 
 function messageCode(message) {
@@ -260,7 +280,7 @@ async function claim(db, env, { code, psid, conversation, messageId }) {
   let sentAt = null;
   try {
     await pancakeRequest(env, conversation,
-      `Chúc mừng ${row.name}! Quà Vòng quay Noel của bạn là ${row.prize_name}. Mã nhận quà: ${code}. Vui lòng giữ mã này để đối chiếu với Fanpage.`);
+      `Chúc mừng ${row.name}! Quà Noel của bạn là ${row.prize_name}. Mã nhận quà: ${code}. Vui lòng giữ mã này để đối chiếu với Fanpage.`);
     sentAt = Date.now();
   } catch {
     console.error('Pancake chưa xác nhận gửi tin nhận quà.');
@@ -311,13 +331,13 @@ export async function api(request, db, env, client = 'unknown', defer) {
   if (request.method === 'GET' && pathname === '/api/play') {
     const token = (request.headers.get('authorization') ?? '').replace(/^Bearer /, '');
     const row = playKey.test(token) ? await db.first('SELECT * FROM plays WHERE token = ?', token) : null;
-    return row ? reply(publicResult(row, env)) : reply({ error: 'Không tìm thấy lượt quay.' }, 404);
+    return row ? reply(publicResult(row, env)) : reply({ error: 'Không tìm thấy lượt chơi.' }, 404);
   }
   if (request.method === 'POST') {
     const origin = request.headers.get('origin');
     if (origin && origin !== (env.PUBLIC_ORIGIN || url.origin)) return reply({ error: 'Forbidden' }, 403);
     if (pathname === '/api/admin/logout') return reply({ ok: true }, 200, { 'set-cookie': adminCookie('', 0, url) });
-    if (pathname === '/api/spin' || pathname === '/api/admin/login') {
+    if (['/api/spin', '/api/play', '/api/admin/login'].includes(pathname)) {
       let body;
       try {
         if (!request.headers.get('content-type')?.startsWith('application/json')) throw new Error('invalid content type');
@@ -325,13 +345,15 @@ export async function api(request, db, env, client = 'unknown', defer) {
       } catch {
         return reply({ error: 'Dữ liệu gửi lên chưa hợp lệ.' }, 400);
       }
-      return pathname === '/api/spin' ? spin(body, db, env) : login(body, db, env, url, client);
+      if (pathname === '/api/admin/login') return login(body, db, env, url, client);
+      if (pathname === '/api/spin') body.mode = 'wheel';
+      return createPlay(body, db, env);
     }
   }
   if (request.method === 'GET' && ['/api/admin/plays', '/api/admin/vouchers.csv'].includes(pathname)) {
     const platformOwned = isSiteOwner(request, env);
     if (!platformOwned && !await isAdmin(request, env)) {
-      return reply({ error: 'Cần đăng nhập quản trị.', siteSignIn: Boolean(env.SITE_ADMIN_EMAIL), passwordLogin: adminEnabled(env) }, 401);
+      return reply({ error: 'Cần đăng nhập quản trị.', siteSignIn: Boolean(env.SITE_ADMIN_EMAIL), passwordLogin: Boolean(adminSessionKey(env)) }, 401);
     }
     return adminData(url, db, platformOwned);
   }

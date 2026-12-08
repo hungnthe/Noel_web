@@ -1,6 +1,6 @@
 # Vòng quay Quà Noel
 
-Minigame tiếng Việt với năm phần quà mẫu có tỷ lệ bằng nhau. Máy chủ chọn quà và SQLite bảo đảm mỗi số di động Việt Nam chỉ được quay một lần. Số bắt đầu bằng `0`, `+84`, `0084` và `84` được quy về cùng một định dạng. Tên quà, nhãn vòng quay và trọng số nằm trong `server/prizes.mjs`.
+Người chơi chọn quay vòng quay hoặc mở một trong ba hộp quà. Hai cách chơi dùng chung danh sách quà và trọng số trong `server/prizes.mjs`. Máy chủ chọn quà và lưu mã nhận vào SQLite. Mỗi số di động Việt Nam có một lượt chung cho cả hai cách chơi. Số bắt đầu bằng `0`, `+84`, `0084` và `84` được quy về cùng một định dạng.
 
 ## Chạy từ thư mục dự án
 
@@ -12,7 +12,7 @@ npm.cmd start
 
 Mở `http://127.0.0.1:3000` để chơi và `http://127.0.0.1:3000/admin` để quản trị bằng `ADMIN_PASSWORD` trong `.env`. Nếu chưa đặt mật khẩu, bản chạy thử trên localhost in mật khẩu tạm khi khởi động. Dữ liệu nằm tại `data/noel.sqlite` trừ khi thay `DATA_DIR`. Dùng một `DATA_DIR` riêng nếu muốn tách lượt quay thử khỏi chiến dịch.
 
-Trang quản trị có tìm kiếm, lọc trạng thái, phân trang và tải CSV UTF-8 theo bộ lọc hiện tại. CSV gồm tên, SĐT, năm sinh, PSID, Ad ID, nguồn Ad ID, quà, mã nhận và trạng thái Messenger. Khi nhập vào Excel, đặt kiểu **Văn bản** cho SĐT, PSID và Ad ID để giữ số 0 ở đầu và chữ số của ID dài.
+Trang quản trị có tìm kiếm, lọc trạng thái, phân trang và tải CSV UTF-8 theo bộ lọc hiện tại. CSV gồm tên, SĐT, năm sinh, PSID, Ad ID, nguồn Ad ID, quà, mã nhận, trạng thái Messenger, cách chơi và hộp đã chọn. Các lượt đã có trước khi bổ sung hộp quà được hiển thị là vòng quay. Khi nhập vào Excel, đặt kiểu **Văn bản** cho SĐT, PSID và Ad ID để giữ số 0 ở đầu và chữ số của ID dài.
 
 ## Gửi tin nhận quà qua Pancake
 
