@@ -29,7 +29,10 @@
 .play-modes svg { width: 1.1rem; height: 1.1rem; }
 
 .gift-screen { width: min(100% - 72px, 940px); text-align: center; padding-block: clamp(2.5rem, 6vh, 5rem); }
-.stage:has(.gift-screen:not([hidden]))::before { opacity: .48; }
+.stage:has(.gift-screen:not([hidden]))::before {
+  background-image: var(--gift-banner-image, var(--banner-image, url('/noel.webp')));
+  opacity: var(--gift-banner-opacity, calc(var(--banner-opacity, .68) * .7));
+}
 .gift-heading h1 {
   color: var(--red-dark);
   font: 700 clamp(3.3rem, 6.5vw, 5.8rem)/1.12 'Lora', Georgia, serif;
@@ -108,7 +111,7 @@
   overflow: hidden;
   animation: unwrap-gift .48s var(--ease) both;
 }
-.gift-stub { display: grid; align-content: center; justify-items: center; gap: .4rem; padding: .9rem .4rem; color: #fff7e9; background: #722037; font-size: .81rem; font-weight: 600; }
+.gift-stub { display: grid; align-content: center; justify-items: center; gap: .4rem; padding: .9rem .4rem; color: #fff7e9; background: var(--gift-stub-color, #722037); font-size: .81rem; font-weight: 600; }
 .gift-stub img { width: 74%; max-width: 112px; height: auto; }
 .gift-ticket-body { display: grid; align-content: center; gap: .42rem; padding: clamp(.9rem, 2.8vw, 2rem); border-inline-start: 2px dashed #c4a67a; }
 .gift-ticket-body { min-width: 0; }
@@ -126,7 +129,7 @@
   .stage:has(.gift-screen:not([hidden]))::before {
     bottom: auto;
     aspect-ratio: 3 / 2;
-    opacity: .25;
+    opacity: calc(var(--gift-banner-opacity, var(--banner-opacity, .68)) * .55);
     mask-image: linear-gradient(to bottom, black 62%, transparent);
   }
   .gift-choice { gap: .35rem; }

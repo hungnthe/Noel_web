@@ -1,4 +1,4 @@
-import { prizes } from './prizes.mjs';
+import { decodeBase64, defaultConfig, detectImageMime, encodeBase64, normalizeConfig } from './config.mjs';
 
 const encoder = new TextEncoder();
 const hour = 60 * 60 * 1000;
@@ -30,15 +30,80 @@ function normalizePhone(value) {
   return /^0[35789]\d{8}$/.test(phone) ? phone : '';
 }
 
-function randomPrize() {
-  const total = prizes.reduce((sum, prize) => sum + prize.weight, 0);
+function randomPrize(prizes) {
+  const weights = prizes.map(prize => Math.max(0, Math.round(prize.weight * 100)));
+  const total = weights.reduce((sum, value) => sum + value, 0);
+  if (total <= 0) return 0;
   const bound = 2 ** 32 - (2 ** 32 % total);
   let number;
   do {
     [number] = crypto.getRandomValues(new Uint32Array(1));
   } while (number >= bound);
   let remaining = number % total;
-  return prizes.findIndex(prize => (remaining -= prize.weight) < 0);
+  const picked = weights.findIndex(weight => (remaining -= weight) < 0);
+  return picked >= 0 ? picked : 0;
+}
+
+async function readSetting(db, key) {
+  try {
+    return await db.first('SELECT value, updated_at FROM site_settings WHERE key = ?', key);
+  } catch {
+    return null;
+  }
+}
+
+async function writeSetting(db, key, value, now = Date.now()) {
+  await db.run(`INSERT INTO site_settings (key, value, updated_at) VALUES (?, ?, ?)
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`, key, value, now);
+}
+
+async function readImageMeta(db, key) {
+  const row = await readSetting(db, key);
+  if (!row) return { hasImage: false, mime: null, updatedAt: 0 };
+  try {
+    const parsed = JSON.parse(row.value);
+    const hasImage = Boolean(parsed?.mime && parsed?.data);
+    return { hasImage, mime: parsed?.mime ?? null, updatedAt: row.updated_at || 0 };
+  } catch {
+    return { hasImage: false, mime: null, updatedAt: 0 };
+  }
+}
+
+async function loadMediaMeta(db) {
+  const [banner, giftBanner, red, green, cream] = await Promise.all([
+    readImageMeta(db, 'banner_image'),
+    readImageMeta(db, 'gift_banner_image'),
+    readImageMeta(db, 'gift_box_red'),
+    readImageMeta(db, 'gift_box_green'),
+    readImageMeta(db, 'gift_box_cream'),
+  ]);
+  return {
+    bannerInfo: { hasCustomBanner: banner.hasImage, mime: banner.mime, updatedAt: banner.updatedAt },
+    giftBannerInfo: { hasCustomBanner: giftBanner.hasImage, mime: giftBanner.mime, updatedAt: giftBanner.updatedAt },
+    boxImages: { red, green, cream },
+  };
+}
+
+async function loadConfig(db) {
+  const [configRow, media] = await Promise.all([readSetting(db, 'campaign_config'), loadMediaMeta(db)]);
+  if (!configRow) {
+    const config = defaultConfig();
+    for (const box of ['red', 'green', 'cream']) {
+      if (media.boxImages[box]?.hasImage) config.giftPage.boxes[box].updatedAt = media.boxImages[box].updatedAt || 1;
+    }
+    return { config, ...media };
+  }
+  try {
+    const parsed = JSON.parse(configRow.value);
+    const config = normalizeConfig(parsed, {
+      hasCustomBanner: media.bannerInfo.hasCustomBanner,
+      hasGiftBanner: media.giftBannerInfo.hasCustomBanner,
+      boxImages: media.boxImages,
+    });
+    return { config, ...media };
+  } catch {
+    return { config: defaultConfig(), ...media };
+  }
 }
 
 function reply(body, status = 200, headers = {}) {
@@ -85,6 +150,7 @@ function publicResult(row, env) {
     mode: row.gift_box ? 'gift' : 'wheel',
     box: row.gift_box,
     prize: row.prize_name,
+    voucherCode: row.voucher_code || null,
     index: row.prize_index,
     code: row.claim_code,
     messageStatus: row.message_status,
@@ -113,12 +179,13 @@ async function createPlay(body, db, env) {
   if (body.consent !== true) fields.consent = 'Bạn cần đồng ý để tham gia.';
   if (Object.keys(fields).length || !playKey.test(token)) return reply({ error: 'Kiểm tra thông tin tham gia.', fields }, 422);
 
-  const index = randomPrize();
-  const prize = prizes[index];
+  const { config } = await loadConfig(db);
+  const index = randomPrize(config.prizes);
+  const prize = config.prizes[index];
   const code = `NOEL-${hex(crypto.getRandomValues(new Uint8Array(8))).toUpperCase()}`;
-  await db.run(`INSERT INTO plays (token, name, phone, birth_year, prize_id, prize_name, prize_index, claim_code, ad_id, ad_source, created_at, gift_box)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
-    token, name, phone, year, prize.id, prize.name, index, code, adId, adId ? 'url' : null, Date.now(), box);
+  await db.run(`INSERT INTO plays (token, name, phone, birth_year, prize_id, prize_name, prize_index, claim_code, ad_id, ad_source, created_at, gift_box, voucher_code)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+    token, name, phone, year, prize.id, prize.name, index, code, adId, adId ? 'url' : null, Date.now(), box, prize.voucherCode || null);
   const row = await db.first('SELECT * FROM plays WHERE token = ? AND phone = ?', token, phone);
   if (row) {
     const result = publicResult(row, env);
@@ -182,6 +249,12 @@ function csvCell(value) {
 }
 
 async function adminData(url, db, platformOwned) {
+  const { config } = await loadConfig(db);
+  const boxLabels = {
+    red: config.texts.giftBoxRed || giftBoxes.red,
+    green: config.texts.giftBoxGreen || giftBoxes.green,
+    cream: config.texts.giftBoxCream || giftBoxes.cream,
+  };
   const status = url.searchParams.get('status');
   const q = (url.searchParams.get('q') ?? '').trim().slice(0, 100);
   const conditions = [];
@@ -195,12 +268,12 @@ async function adminData(url, db, platformOwned) {
     args.push(q, q, q);
   }
   const where = conditions.length ? ` WHERE ${conditions.join(' AND ')}` : '';
-  const select = `SELECT name, phone, birth_year, psid, ad_id, ad_source, prize_name, claim_code, message_status, created_at, message_sent_at, gift_box FROM plays${where} ORDER BY created_at DESC, token DESC`;
-  const playDetails = row => ({ ...row, mode_name: row.gift_box ? 'Mở hộp quà' : 'Vòng quay', box_name: giftBoxes[row.gift_box] ?? null });
+  const select = `SELECT name, phone, birth_year, psid, ad_id, ad_source, prize_name, voucher_code, claim_code, message_status, created_at, message_sent_at, gift_box FROM plays${where} ORDER BY created_at DESC, token DESC`;
+  const playDetails = row => ({ ...row, mode_name: row.gift_box ? 'Mở hộp quà' : 'Vòng quay', box_name: boxLabels[row.gift_box] ?? null });
   if (url.pathname.endsWith('.csv')) {
     const records = (await db.all(select, ...args)).map(playDetails);
-    const headings = ['Tên', 'SĐT', 'Năm sinh', 'PSID', 'Ad ID', 'Nguồn Ad ID', 'Phần quà', 'Mã nhận', 'Trạng thái Messenger', 'Lượt chơi (UTC)', 'Đã gửi (UTC)', 'Cách chơi', 'Hộp đã chọn'];
-    const format = row => [row.name, row.phone, row.birth_year, row.psid, row.ad_id, row.ad_source, row.prize_name, row.claim_code,
+    const headings = ['Tên', 'SĐT', 'Năm sinh', 'PSID', 'Ad ID', 'Nguồn Ad ID', 'Phần quà', 'Mã voucher', 'Mã nhận', 'Trạng thái Messenger', 'Lượt chơi (UTC)', 'Đã gửi (UTC)', 'Cách chơi', 'Hộp đã chọn'];
+    const format = row => [row.name, row.phone, row.birth_year, row.psid, row.ad_id, row.ad_source, row.prize_name, row.voucher_code, row.claim_code,
       row.message_status, new Date(row.created_at).toISOString(), row.message_sent_at ? new Date(row.message_sent_at).toISOString() : '', row.mode_name, row.box_name];
     const csv = [headings, ...records.map(format)].map(line => line.map(csvCell).join(',')).join('\r\n');
     return new Response(`\uFEFF${csv}\r\n`, { headers: {
@@ -274,13 +347,14 @@ async function claim(db, env, { code, psid, conversation, messageId }) {
   const row = await db.first(`UPDATE plays SET psid = ?, ad_id = COALESCE(ad_id, ?),
     ad_source = CASE WHEN ad_id IS NULL AND ? IS NOT NULL THEN 'messenger' ELSE ad_source END,
     message_status = 'sending', message_attempt_at = ? WHERE ${claimable}
-    RETURNING name, prize_name`, psid, adId, adId, now, code, psid, now - 60_000);
+    RETURNING name, prize_name, voucher_code`, psid, adId, adId, now, code, psid, now - 60_000);
   if (!row) return;
 
   let sentAt = null;
   try {
+    const voucherNote = row.voucher_code ? ` (Mã voucher: ${row.voucher_code})` : '';
     await pancakeRequest(env, conversation,
-      `Chúc mừng ${row.name}! Quà Noel của bạn là ${row.prize_name}. Mã nhận quà: ${code}. Vui lòng giữ mã này để đối chiếu với Fanpage.`);
+      `Chúc mừng ${row.name}! Quà Noel của bạn là ${row.prize_name}${voucherNote}. Mã nhận quà: ${code}. Vui lòng giữ mã này để đối chiếu với Fanpage.`);
     sentAt = Date.now();
   } catch {
     console.error('Pancake chưa xác nhận gửi tin nhận quà.');
@@ -323,21 +397,109 @@ async function pancakeWebhook(request, url, db, env, defer) {
   return reply({ ok: true });
 }
 
+async function authorizeAdmin(request, env) {
+  const platformOwned = isSiteOwner(request, env);
+  if (platformOwned || await isAdmin(request, env)) return { ok: true, platformOwned };
+  return {
+    ok: false,
+    response: reply({ error: 'Cần đăng nhập quản trị.', siteSignIn: Boolean(env.SITE_ADMIN_EMAIL), passwordLogin: Boolean(adminSessionKey(env)) }, 401),
+  };
+}
+
+async function serveImageSetting(request, db, key) {
+  const row = await readSetting(db, key);
+  if (!row) return reply({ error: 'Chưa có ảnh tùy chỉnh.' }, 404);
+  try {
+    const parsed = JSON.parse(row.value);
+    if (!parsed?.mime || !parsed?.data) return reply({ error: 'Chưa có ảnh tùy chỉnh.' }, 404);
+    const body = request.method === 'HEAD' ? null : decodeBase64(parsed.data);
+    return new Response(body, { headers: { 'content-type': parsed.mime, 'cache-control': 'public, max-age=3600' } });
+  } catch {
+    return reply({ error: 'Chưa có ảnh tùy chỉnh.' }, 404);
+  }
+}
+
+async function saveSettings(request, db) {
+  let body;
+  try {
+    if (!request.headers.get('content-type')?.startsWith('application/json')) throw new Error('invalid content type');
+    body = parseBody(await readBody(request, 128 * 1024));
+  } catch {
+    return reply({ error: 'Dữ liệu cài đặt gửi lên chưa hợp lệ.' }, 400);
+  }
+  const { config: current, bannerInfo, giftBannerInfo, boxImages } = await loadConfig(db);
+  let next;
+  try {
+    next = normalizeConfig(body, {
+      strict: true,
+      hasCustomBanner: bannerInfo.hasCustomBanner,
+      hasGiftBanner: giftBannerInfo.hasCustomBanner,
+      boxImages,
+    });
+  } catch (error) {
+    return reply({ error: error.message || 'Cài đặt chưa hợp lệ.' }, 422);
+  }
+  if (next.banner.mode === 'custom' && !next.banner.updatedAt) {
+    next.banner.updatedAt = bannerInfo.updatedAt || current.banner.updatedAt || Date.now();
+  }
+  if (next.giftPage.bannerMode === 'custom' && !next.giftPage.bannerUpdatedAt) {
+    next.giftPage.bannerUpdatedAt = giftBannerInfo.updatedAt || current.giftPage.bannerUpdatedAt || Date.now();
+  }
+  await writeSetting(db, 'campaign_config', JSON.stringify(next));
+  return reply({ config: next, bannerInfo, giftBannerInfo });
+}
+
+async function uploadImageSetting(request, db, key, applyToConfig) {
+  let raw;
+  try {
+    raw = await readBody(request, 2 * 1024 * 1024);
+  } catch {
+    return reply({ error: 'Ảnh tải lên tối đa 2 MB.' }, 413);
+  }
+  const mime = detectImageMime(raw);
+  if (!mime) return reply({ error: 'Chỉ hỗ trợ ảnh PNG, JPG hoặc WEBP hợp lệ.' }, 422);
+  const now = Date.now();
+  await writeSetting(db, key, JSON.stringify({ mime, data: encodeBase64(raw) }), now);
+  const loaded = await loadConfig(db);
+  applyToConfig(loaded.config, now);
+  await writeSetting(db, 'campaign_config', JSON.stringify(loaded.config), now);
+  return reply({ config: loaded.config, bannerInfo: loaded.bannerInfo, giftBannerInfo: loaded.giftBannerInfo });
+}
+
+async function deleteImageSetting(db, key, applyToConfig) {
+  await db.run('DELETE FROM site_settings WHERE key = ?', key);
+  const loaded = await loadConfig(db);
+  applyToConfig(loaded.config);
+  await writeSetting(db, 'campaign_config', JSON.stringify(loaded.config));
+  return reply({ config: loaded.config, bannerInfo: loaded.bannerInfo, giftBannerInfo: loaded.giftBannerInfo });
+}
+
 export async function api(request, db, env, client = 'unknown', defer) {
   const url = new URL(request.url);
   const { pathname } = url;
   if (pathname === '/api/pancake/webhook') return pancakeWebhook(request, url, db, env, defer);
-  if (request.method === 'GET' && pathname === '/api/config') return reply({ prizes, messengerEnabled: pancakeReady(env) });
+  if (request.method === 'GET' && pathname === '/api/config') {
+    const { config } = await loadConfig(db);
+    return reply({ prizes: config.prizes, texts: config.texts, banner: config.banner, giftPage: config.giftPage, messengerEnabled: pancakeReady(env) });
+  }
+  if (request.method === 'GET' || request.method === 'HEAD') {
+    if (pathname === '/api/banner') return serveImageSetting(request, db, 'banner_image');
+    if (pathname === '/api/gift-banner') return serveImageSetting(request, db, 'gift_banner_image');
+    const boxMatch = pathname.match(/^\/api\/gift-box\/(red|green|cream)$/);
+    if (boxMatch) return serveImageSetting(request, db, `gift_box_${boxMatch[1]}`);
+  }
   if (request.method === 'GET' && pathname === '/api/play') {
     const token = (request.headers.get('authorization') ?? '').replace(/^Bearer /, '');
     const row = playKey.test(token) ? await db.first('SELECT * FROM plays WHERE token = ?', token) : null;
     return row ? reply(publicResult(row, env)) : reply({ error: 'Không tìm thấy lượt chơi.' }, 404);
   }
-  if (request.method === 'POST') {
+  if (['POST', 'PUT', 'DELETE'].includes(request.method)) {
     const origin = request.headers.get('origin');
     if (origin && origin !== (env.PUBLIC_ORIGIN || url.origin)) return reply({ error: 'Forbidden' }, 403);
-    if (pathname === '/api/admin/logout') return reply({ ok: true }, 200, { 'set-cookie': adminCookie('', 0, url) });
-    if (['/api/spin', '/api/play', '/api/admin/login'].includes(pathname)) {
+    if (request.method === 'POST' && pathname === '/api/admin/logout') {
+      return reply({ ok: true }, 200, { 'set-cookie': adminCookie('', 0, url) });
+    }
+    if (request.method === 'POST' && ['/api/spin', '/api/play', '/api/admin/login'].includes(pathname)) {
       let body;
       try {
         if (!request.headers.get('content-type')?.startsWith('application/json')) throw new Error('invalid content type');
@@ -349,13 +511,39 @@ export async function api(request, db, env, client = 'unknown', defer) {
       if (pathname === '/api/spin') body.mode = 'wheel';
       return createPlay(body, db, env);
     }
-  }
-  if (request.method === 'GET' && ['/api/admin/plays', '/api/admin/vouchers.csv'].includes(pathname)) {
-    const platformOwned = isSiteOwner(request, env);
-    if (!platformOwned && !await isAdmin(request, env)) {
-      return reply({ error: 'Cần đăng nhập quản trị.', siteSignIn: Boolean(env.SITE_ADMIN_EMAIL), passwordLogin: Boolean(adminSessionKey(env)) }, 401);
+    if (pathname === '/api/admin/settings' && request.method === 'PUT') {
+      const auth = await authorizeAdmin(request, env);
+      return auth.ok ? saveSettings(request, db) : auth.response;
     }
-    return adminData(url, db, platformOwned);
+    if (pathname === '/api/admin/banner') {
+      const auth = await authorizeAdmin(request, env);
+      if (!auth.ok) return auth.response;
+      if (request.method === 'POST') return uploadImageSetting(request, db, 'banner_image', (c, now) => { c.banner.mode = 'custom'; c.banner.updatedAt = now; });
+      if (request.method === 'DELETE') return deleteImageSetting(db, 'banner_image', c => { if (c.banner.mode === 'custom') c.banner.mode = 'default'; c.banner.updatedAt = 0; });
+    }
+    if (pathname === '/api/admin/gift-banner') {
+      const auth = await authorizeAdmin(request, env);
+      if (!auth.ok) return auth.response;
+      if (request.method === 'POST') return uploadImageSetting(request, db, 'gift_banner_image', (c, now) => { c.giftPage.bannerMode = 'custom'; c.giftPage.bannerUpdatedAt = now; });
+      if (request.method === 'DELETE') return deleteImageSetting(db, 'gift_banner_image', c => { if (c.giftPage.bannerMode === 'custom') c.giftPage.bannerMode = 'inherit'; c.giftPage.bannerUpdatedAt = 0; });
+    }
+    const adminBoxMatch = pathname.match(/^\/api\/admin\/gift-box\/(red|green|cream)$/);
+    if (adminBoxMatch) {
+      const box = adminBoxMatch[1];
+      const auth = await authorizeAdmin(request, env);
+      if (!auth.ok) return auth.response;
+      if (request.method === 'POST') return uploadImageSetting(request, db, `gift_box_${box}`, (c, now) => { c.giftPage.boxes[box].updatedAt = now; });
+      if (request.method === 'DELETE') return deleteImageSetting(db, `gift_box_${box}`, c => { c.giftPage.boxes[box].updatedAt = 0; });
+    }
+  }
+  if (request.method === 'GET' && ['/api/admin/plays', '/api/admin/vouchers.csv', '/api/admin/settings'].includes(pathname)) {
+    const auth = await authorizeAdmin(request, env);
+    if (!auth.ok) return auth.response;
+    if (pathname === '/api/admin/settings') {
+      const { config, bannerInfo, giftBannerInfo } = await loadConfig(db);
+      return reply({ config, bannerInfo, giftBannerInfo });
+    }
+    return adminData(url, db, auth.platformOwned);
   }
   return reply({ error: 'Không tìm thấy trang.' }, 404);
 }

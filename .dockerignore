@@ -1,0 +1,9 @@
+*
+!package.json
+!server/
+!server/**
+!public/
+!public/**
+!drizzle/
+!drizzle/**
+public/*.webp.json

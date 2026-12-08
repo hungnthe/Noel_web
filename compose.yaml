@@ -1,0 +1,30 @@
+name: noel-web
+
+services:
+  web:
+    image: noel-web:e0e7e76-docker1
+    build:
+      context: .
+      args:
+        SOURCE_COMMIT: e0e7e7627f56f3101bca070685af038cda22942e
+    init: true
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      HOST: 0.0.0.0
+      PORT: "3000"
+      DATA_DIR: /data
+    ports:
+      - "${NOEL_BIND:-0.0.0.0}:${NOEL_PORT:-3000}:3000"
+    volumes:
+      - data:/data
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  data:
+    name: noel-web-data

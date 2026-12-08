@@ -51,23 +51,57 @@ function linkAd() {
   return validAdId(new URLSearchParams(location.search).get('ad_id'));
 }
 
+function createPlayToken() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, value => value.toString(16).padStart(2, '0')).join('');
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+}
+
 const landingAd = linkAd();
 if (landingAd) rememberAd(landingAd);
 
 const giftForm = $('gift-form');
 const openGift = $('open-gift');
 const modeLinks = document.querySelector('.play-modes');
-const giftIntro = $('gift-intro').textContent;
+let giftIntro = $('gift-intro').textContent;
+let siteTexts = {
+  brandName: 'Noel may mắn',
+  wheelTitle: 'Vòng quay',
+  wheelTitleAccent: 'Quà Noel',
+  giftTitle: 'Hộp quà',
+  giftTitleAccent: 'bí mật',
+  giftContinueText: 'Tiếp tục',
+  giftOpenText: 'Mở hộp nhận quà',
+  giftOpenedIntro: 'Chiếc hộp bạn chọn đã mở!',
+  spinButtonText: 'Quay nhận quà',
+  wheelNote: '',
+  wheelRulesTitle: 'Thể lệ vòng quay',
+  giftRulesTitle: 'Cách mở hộp quà',
+};
+let giftPageSettings = {
+  defaultMode: 'wheel',
+  allowModeSwitch: true,
+};
 let activeMode = 'wheel';
 let ready = false;
 let giftEntryOpen = false;
+
+function defaultWheelNote() {
+  return siteTexts.wheelNote || `${prizes.length} phần quà Noel`;
+}
 
 function showMode() {
   if (currentResult || busy) {
     activeMode = currentResult?.mode ?? activeMode;
     const hash = activeMode === 'gift' ? '#hop-qua' : '#vong-quay';
     if (location.hash !== hash) history.replaceState(null, '', hash);
-  } else if (!location.hash || ['#vong-quay', '#hop-qua'].includes(location.hash)) {
+  } else if (!giftPageSettings.allowModeSwitch) {
+    activeMode = giftPageSettings.defaultMode === 'gift' ? 'gift' : 'wheel';
+  } else if (!location.hash) {
+    activeMode = giftPageSettings.defaultMode === 'gift' ? 'gift' : 'wheel';
+  } else if (['#vong-quay', '#hop-qua'].includes(location.hash)) {
     activeMode = location.hash === '#hop-qua' ? 'gift' : 'wheel';
   }
   const gifts = activeMode === 'gift';
@@ -75,15 +109,18 @@ function showMode() {
   $('gift-screen').hidden = !gifts;
   $('wheel-rules').hidden = gifts;
   $('gift-rules').hidden = !gifts;
-  $('rules-title').textContent = gifts ? 'Cách mở hộp quà' : 'Thể lệ vòng quay';
-  document.title = gifts ? 'Hộp quà bí mật · Noel may mắn' : 'Vòng quay Quà Noel';
+  $('rules-title').textContent = gifts ? siteTexts.giftRulesTitle : siteTexts.wheelRulesTitle;
+  const wheelDocTitle = `${siteTexts.wheelTitle} ${siteTexts.wheelTitleAccent}`.trim();
+  const giftDocTitle = `${siteTexts.giftTitle} ${siteTexts.giftTitleAccent}`.trim();
+  document.title = gifts ? `${giftDocTitle} · ${siteTexts.brandName}` : wheelDocTitle;
   $(gifts ? 'mode-gifts' : 'mode-wheel').setAttribute('aria-current', 'page');
   $(gifts ? 'mode-wheel' : 'mode-gifts').removeAttribute('aria-current');
-  modeLinks.hidden = Boolean(currentResult);
+  modeLinks.hidden = Boolean(currentResult) || !giftPageSettings.allowModeSwitch;
   modeLinks.inert = busy;
   giftForm.hidden = Boolean(currentResult);
   giftForm.querySelector('fieldset').disabled = busy;
   openGift.hidden = giftEntryOpen;
+  openGift.textContent = siteTexts.giftContinueText;
   openGift.disabled = !ready || !giftForm.elements.box.value;
   $('gift-entry-panel').hidden = !giftEntryOpen || Boolean(currentResult);
   $('gift-reveal').hidden = !currentResult || !gifts;
@@ -91,8 +128,8 @@ function showMode() {
   if (form.parentNode !== formPanel) formPanel.prepend(form);
   form.hidden = Boolean(currentResult);
   submit.disabled = !ready || busy || Boolean(currentResult);
-  if (gifts) submitLabel.textContent = busy ? 'Đang mở hộp…' : 'Mở hộp nhận quà';
-  else submitLabel.textContent = busy ? 'Đang quay…' : 'Quay nhận quà';
+  if (gifts) submitLabel.textContent = busy ? 'Đang mở hộp…' : siteTexts.giftOpenText;
+  else submitLabel.textContent = busy ? 'Đang quay…' : siteTexts.spinButtonText;
 }
 
 giftForm.addEventListener('change', showMode);
@@ -114,8 +151,10 @@ $('new-player').addEventListener('click', () => {
   giftForm.reset();
   $('result').hidden = true;
   $('gift-intro').textContent = giftIntro;
-  $('wheel-label').textContent = `${prizes.length} phần quà Noel`;
+  $('wheel-label').textContent = defaultWheelNote();
   $('copy-button').textContent = 'Sao chép';
+  $('copy-voucher-button').textContent = 'Sao chép';
+  $('voucher-row').hidden = true;
   $('copy-status').textContent = '';
   document.querySelector('.wheel-area').classList.remove('won');
   settledAngle = 0;
@@ -154,6 +193,9 @@ function drawWheel() {
   context.fill();
   const sliceRadius = radius - 18;
 
+  const compact = prizes.length > 6;
+  const textRadius = compact ? 178 : 170;
+  const maxTextWidth = compact ? Math.max(72, Math.round(520 / prizes.length)) : 112;
   for (const [index, prize] of prizes.entries()) {
     const angle = -Math.PI / 2 + step * index + settledAngle * Math.PI / 180;
     context.beginPath();
@@ -166,22 +208,24 @@ function drawWheel() {
     context.strokeStyle = '#e8c681';
     context.stroke();
 
-    const x = Math.cos(angle) * 170;
-    const y = Math.sin(angle) * 170;
+    const x = Math.cos(angle) * textRadius;
+    const y = Math.sin(angle) * textRadius;
     context.save();
-    context.translate(x - 17, y - 34);
-    context.scale(1.42, 1.42);
+    context.translate(x - (compact ? 13 : 17), y - (compact ? 29 : 34));
+    context.scale(compact ? 1.12 : 1.42, compact ? 1.12 : 1.42);
     context.lineWidth = 1.6;
     context.strokeStyle = prize.ink;
     context.lineJoin = 'round';
     context.lineCap = 'round';
-    context.stroke(new Path2D(icons[prize.icon]));
+    context.stroke(new Path2D(icons[prize.icon] || icons.gift));
     context.restore();
     context.fillStyle = prize.ink;
     context.textAlign = 'center';
-    prize.lines.forEach((line, row) => {
-      context.font = row === 0 ? '600 22px "Be Vietnam Pro", Arial' : '600 25px "Be Vietnam Pro", Arial';
-      context.fillText(line, x, y + 19 + row * 30, 112);
+    (prize.lines || [prize.name]).forEach((line, row) => {
+      context.font = row === 0
+        ? `600 ${compact ? 17 : 22}px "Be Vietnam Pro", Arial`
+        : `600 ${compact ? 19 : 25}px "Be Vietnam Pro", Arial`;
+      context.fillText(line, x, y + (compact ? 13 : 19) + row * (compact ? 23 : 30), maxTextWidth);
     });
   }
 
@@ -260,7 +304,7 @@ async function showResult(result, animate) {
     const label = giftForm.querySelector('input:checked').closest('label');
     $('opened-box').src = label.querySelector('img').src;
     $('opened-name').textContent = label.querySelector('.gift-name').textContent;
-    $('gift-intro').textContent = 'Chiếc hộp bạn chọn đã mở!';
+    $('gift-intro').textContent = siteTexts.giftOpenedIntro;
     $('gift-ticket-body').append($('result'));
   } else {
     if (animate && innerWidth <= 740) $('wheel-stage').scrollIntoView({ behavior: motion.matches ? 'instant' : 'smooth', block: 'center' });
@@ -272,6 +316,8 @@ async function showResult(result, animate) {
   currentResult = result;
   showMode();
   $('prize-name').textContent = result.prize;
+  $('voucher-code').textContent = result.voucherCode || '';
+  $('voucher-row').hidden = !result.voucherCode;
   $('claim-code').textContent = result.code;
   syncMessage(result);
   $('result').hidden = false;
@@ -298,7 +344,7 @@ form.addEventListener('submit', async event => {
   if (!values.has('consent')) fields.consent = 'Bạn cần đồng ý để tham gia.';
   if (Object.keys(fields).length) return showError('', fields);
 
-  remember(token || crypto.randomUUID());
+  remember(token || createPlayToken());
   busy = true;
   showMode();
   form.setAttribute('aria-busy', 'true');
@@ -325,39 +371,125 @@ form.addEventListener('submit', async event => {
   }
 });
 
-$('rules-button').addEventListener('click', () => $('rules').showModal());
-$('copy-button').addEventListener('click', async () => {
-  if (!currentResult) return;
+async function copyText(text, button, codeNode, statusText) {
   try {
-    await navigator.clipboard.writeText(currentResult.code);
-    $('copy-button').textContent = 'Đã chép';
-    $('copy-status').textContent = 'Đã sao chép mã nhận quà.';
+    await navigator.clipboard.writeText(text);
+    button.textContent = 'Đã chép';
+    $('copy-status').textContent = statusText;
   } catch {
     const selection = getSelection();
     const range = document.createRange();
-    range.selectNodeContents($('claim-code'));
+    range.selectNodeContents(codeNode);
     selection.removeAllRanges();
     selection.addRange(range);
-    $('copy-status').textContent = 'Mã nhận quà đã được chọn để sao chép.';
+    $('copy-status').textContent = 'Mã đã được chọn để sao chép.';
   }
+}
+
+$('rules-button').addEventListener('click', () => $('rules').showModal());
+$('copy-button').addEventListener('click', () => {
+  if (currentResult) copyText(currentResult.code, $('copy-button'), $('claim-code'), 'Đã sao chép mã nhận quà.');
+});
+$('copy-voucher-button').addEventListener('click', () => {
+  if (currentResult?.voucherCode) copyText(currentResult.voucherCode, $('copy-voucher-button'), $('voucher-code'), 'Đã sao chép mã voucher.');
 });
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && currentResult?.messengerUrl) refreshMessage();
 });
 
+function applyConfig(config) {
+  if (config.texts) {
+    siteTexts = { ...siteTexts, ...config.texts };
+    const t = siteTexts;
+    $('brand-name').textContent = t.brandName;
+    $('footer-brand').textContent = t.footerText;
+    $('rules-button-label').textContent = t.rulesButtonText;
+    $('mode-wheel-label').textContent = t.wheelTabLabel;
+    $('mode-gifts-label').textContent = t.giftTabLabel;
+    $('wheel-title-main').textContent = t.wheelTitle;
+    $('wheel-title-accent').textContent = t.wheelTitleAccent;
+    $('wheel-title-accent').hidden = !t.wheelTitleAccent;
+    $('wheel-lead').textContent = t.wheelLead;
+    $('entry-title').textContent = t.entryTitle;
+    $('gift-title-main').textContent = t.giftTitle;
+    $('gift-title-accent').textContent = t.giftTitleAccent;
+    $('gift-title-accent').hidden = !t.giftTitleAccent;
+    giftIntro = t.giftLead;
+    $('gift-intro').textContent = giftIntro;
+    $('gift-note').textContent = t.giftNote;
+    $('box-name-red').textContent = t.giftBoxRed;
+    $('box-name-green').textContent = t.giftBoxGreen;
+    $('box-name-cream').textContent = t.giftBoxCream;
+    $('result-title').textContent = t.resultTitle;
+    if (t.voucherCodeLabel) $('voucher-code-label').textContent = t.voucherCodeLabel;
+    if (t.claimCodeLabel) $('claim-code-label').textContent = t.claimCodeLabel;
+    if (t.newPlayerButtonText) $('new-player').textContent = t.newPlayerButtonText;
+    $('messenger-link-label').textContent = t.messengerButtonText;
+    $('gift-rules').textContent = t.giftRules;
+    $('wheel-data-note').textContent = t.rulesDataNote;
+    if (Array.isArray(t.wheelRules) && t.wheelRules.length) {
+      const rulesList = $('wheel-rules');
+      rulesList.replaceChildren();
+      for (const item of t.wheelRules) {
+        const li = document.createElement('li');
+        li.textContent = item;
+        rulesList.append(li);
+      }
+    }
+  }
+  const rootStyle = document.documentElement.style;
+  if (config.banner) {
+    if (config.banner.bgColor) rootStyle.setProperty('--paper', config.banner.bgColor);
+    const image = config.banner.mode === 'none'
+      ? 'none'
+      : (config.banner.mode === 'custom' ? `url('/api/banner?v=${config.banner.updatedAt || 1}')` : "url('/noel.webp')");
+    rootStyle.setProperty('--banner-image', image);
+    rootStyle.setProperty('--banner-opacity', String(config.banner.opacity ?? 0.68));
+  }
+  if (config.giftPage) {
+    giftPageSettings = {
+      defaultMode: config.giftPage.defaultMode === 'gift' ? 'gift' : 'wheel',
+      allowModeSwitch: config.giftPage.allowModeSwitch !== false,
+    };
+    const giftMode = config.giftPage.bannerMode || 'inherit';
+    if (giftMode === 'inherit') {
+      rootStyle.removeProperty('--gift-banner-image');
+    } else {
+      const giftImage = giftMode === 'none'
+        ? 'none'
+        : (giftMode === 'custom' ? `url('/api/gift-banner?v=${config.giftPage.bannerUpdatedAt || 1}')` : "url('/noel.webp')");
+      rootStyle.setProperty('--gift-banner-image', giftImage);
+    }
+    if (config.giftPage.bannerOpacity != null) {
+      rootStyle.setProperty('--gift-banner-opacity', String(config.giftPage.bannerOpacity));
+    } else {
+      rootStyle.removeProperty('--gift-banner-opacity');
+    }
+    if (config.giftPage.stubColor) {
+      rootStyle.setProperty('--gift-stub-color', config.giftPage.stubColor);
+    }
+    for (const box of ['red', 'green', 'cream']) {
+      const stamp = config.giftPage.boxes?.[box]?.updatedAt;
+      $(`box-img-${box}`).src = stamp ? `/api/gift-box/${box}?v=${stamp}` : `/gift-${box}.webp`;
+    }
+  }
+}
+
 async function init() {
   try {
-    const response = await fetch('/api/config');
+    const response = await fetch('/api/config', { cache: 'no-store' });
     if (!response.ok) throw new Error('Could not load config');
     const config = await response.json();
     prizes = config.prizes;
     if (!prizes.length) throw new Error('Empty prize list');
-    $('wheel-label').textContent = `${prizes.length} phần quà Noel`;
+    applyConfig(config);
+    $('wheel-label').textContent = defaultWheelNote();
     drawWheel();
     document.fonts.load('600 22px "Be Vietnam Pro"', 'Miễn phí vận chuyển').then(drawWheel).catch(() => {});
+    prizeList.replaceChildren();
     for (const prize of prizes) {
       const li = document.createElement('li');
-      li.textContent = prize.name;
+      li.textContent = prize.voucherCode ? `${prize.name} (${prize.voucherCode})` : prize.name;
       prizeList.append(li);
     }
     if (token) {

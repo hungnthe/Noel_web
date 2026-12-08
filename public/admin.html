@@ -30,30 +30,224 @@
       </form>
     </section>
     <section id="dashboard" hidden>
-      <div class="dashboard-head">
-        <div><h1>Danh sách nhận quà</h1><p>Theo dõi lượt chơi và trạng thái Messenger.</p></div>
-        <a class="btn primary" id="download" href="/api/admin/vouchers.csv"><svg aria-hidden="true"><use href="/icons.svg#download"></use></svg> Tải CSV phát voucher</a>
+      <div class="admin-tabs" role="tablist" aria-label="Khu vực quản trị">
+        <button type="button" role="tab" id="tab-plays" aria-selected="true" aria-controls="panel-plays">Danh sách nhận quà</button>
+        <button type="button" role="tab" id="tab-settings" aria-selected="false" aria-controls="panel-settings">Cài đặt quà, banner &amp; chữ</button>
+        <div class="admin-preview-links">
+          <a class="outline" href="/#vong-quay" target="_blank" rel="noopener noreferrer">Xem Vòng quay</a>
+          <a class="outline" href="/#hop-qua" target="_blank" rel="noopener noreferrer">Xem Hộp quà bí mật</a>
+        </div>
       </div>
-      <div class="totals" aria-label="Tổng số theo trạng thái">
-        <span>Tổng lượt chơi <strong id="total-all">0</strong></span>
-        <span>Đã gửi <strong id="total-sent">0</strong></span>
-        <span>Chờ gửi <strong id="total-pending">0</strong></span>
-        <span>Lỗi gửi <strong id="total-failed">0</strong></span>
+      <div id="panel-plays" role="tabpanel" aria-labelledby="tab-plays">
+        <div class="dashboard-head">
+          <div><h1>Danh sách nhận quà</h1><p>Theo dõi lượt chơi và trạng thái Messenger.</p></div>
+          <a class="btn primary" id="download" href="/api/admin/vouchers.csv"><svg aria-hidden="true"><use href="/icons.svg#download"></use></svg> Tải CSV phát voucher</a>
+        </div>
+        <div class="totals" aria-label="Tổng số theo trạng thái">
+          <span>Tổng lượt chơi <strong id="total-all">0</strong></span>
+          <span>Đã gửi <strong id="total-sent">0</strong></span>
+          <span>Chờ gửi <strong id="total-pending">0</strong></span>
+          <span>Lỗi gửi <strong id="total-failed">0</strong></span>
+        </div>
+        <form class="filters" id="filters">
+          <div class="field search"><label for="search">Tìm khách hàng</label><input id="search" name="q" type="search" placeholder="Tên, số điện thoại, mã nhận" maxlength="100"></div>
+          <div class="field"><label for="status">Trạng thái Messenger</label><select id="status" name="status"><option value="">Tất cả trạng thái</option><option value="pending">Chờ xác nhận</option><option value="sending">Đang gửi</option><option value="sent">Đã gửi</option><option value="failed">Lỗi gửi</option></select></div>
+          <button class="outline" type="submit">Áp dụng bộ lọc</button>
+        </form>
+        <p id="dashboard-error" class="field-error" role="alert" hidden></p>
+        <div class="table-box" tabindex="0" role="region" aria-label="Bảng khách nhận quà">
+          <table>
+            <caption class="sr-only">Dữ liệu nhận quà Noel</caption>
+            <thead><tr><th scope="col">Họ và tên</th><th scope="col">SĐT</th><th scope="col">Năm sinh</th><th scope="col">PSID</th><th scope="col">Ad ID</th><th scope="col">Phần quà</th><th scope="col">Mã voucher</th><th scope="col">Mã nhận</th><th scope="col">Messenger</th><th scope="col">Thời gian</th><th scope="col">Cách chơi</th><th scope="col">Hộp đã chọn</th></tr></thead>
+            <tbody id="records"></tbody>
+          </table>
+        </div>
+        <div class="pagination"><button class="outline" type="button" id="previous">Trang trước</button><span id="page" aria-live="polite"></span><button class="outline" type="button" id="next">Trang sau</button></div>
       </div>
-      <form class="filters" id="filters">
-        <div class="field search"><label for="search">Tìm khách hàng</label><input id="search" name="q" type="search" placeholder="Tên, số điện thoại, mã nhận" maxlength="100"></div>
-        <div class="field"><label for="status">Trạng thái Messenger</label><select id="status" name="status"><option value="">Tất cả trạng thái</option><option value="pending">Chờ xác nhận</option><option value="sending">Đang gửi</option><option value="sent">Đã gửi</option><option value="failed">Lỗi gửi</option></select></div>
-        <button class="outline" type="submit">Áp dụng bộ lọc</button>
-      </form>
-      <p id="dashboard-error" class="field-error" role="alert" hidden></p>
-      <div class="table-box" tabindex="0" role="region" aria-label="Bảng khách nhận quà">
-        <table>
-          <caption class="sr-only">Dữ liệu nhận quà Noel</caption>
-          <thead><tr><th scope="col">Họ và tên</th><th scope="col">SĐT</th><th scope="col">Năm sinh</th><th scope="col">PSID</th><th scope="col">Ad ID</th><th scope="col">Phần quà</th><th scope="col">Mã nhận</th><th scope="col">Messenger</th><th scope="col">Thời gian</th><th scope="col">Cách chơi</th><th scope="col">Hộp đã chọn</th></tr></thead>
-          <tbody id="records"></tbody>
-        </table>
+      <div id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
+        <div class="dashboard-head">
+          <div><h1>Cài đặt chiến dịch</h1><p>Tùy chỉnh tên &amp; mã voucher, tỉ lệ trúng quà, banner nền và toàn bộ chữ hiển thị.</p></div>
+          <div class="settings-head-actions">
+            <button type="button" class="outline" id="reset-settings">Khôi phục mặc định</button>
+            <button type="button" class="btn primary" id="save-settings">Lưu cài đặt</button>
+          </div>
+        </div>
+        <p id="settings-status" class="settings-status" role="status" hidden></p>
+        <p id="settings-error" class="field-error" role="alert" hidden></p>
+        <form id="settings-form" class="settings-grid">
+          <section class="settings-card">
+            <div class="settings-card-head">
+              <div>
+                <h2>1. Tên, mã voucher &amp; tỉ lệ ra quà</h2>
+                <p>Từ 2 đến 12 phần quà. Đặt tỉ lệ = 0 nếu muốn hiển thị nhưng không quay trúng.</p>
+              </div>
+              <button type="button" class="outline" id="add-prize">+ Thêm phần quà</button>
+            </div>
+            <div id="prizes-editor" class="prizes-editor"></div>
+            <p id="weight-summary" class="weight-summary"></p>
+          </section>
+
+          <section class="settings-card">
+            <div class="settings-card-head">
+              <div>
+                <h2>2. Banner &amp; nền trang</h2>
+                <p>Hỗ trợ ảnh PNG, JPG, WEBP tối đa 2 MB. Ảnh được lưu ngay trong cơ sở dữ liệu.</p>
+              </div>
+            </div>
+            <div class="banner-editor">
+              <div class="banner-preview-box" id="banner-preview-box">
+                <img id="banner-preview-img" src="/noel.webp" alt="Xem trước banner nền">
+              </div>
+              <div class="banner-controls">
+                <div class="field">
+                  <label for="banner-mode">Kiểu hiển thị banner</label>
+                  <select id="banner-mode" name="bannerMode">
+                    <option value="default">Ảnh mặc định (Noel)</option>
+                    <option value="custom">Ảnh tùy chỉnh đã tải lên</option>
+                    <option value="none">Không dùng ảnh (chỉ nền màu)</option>
+                  </select>
+                </div>
+                <div class="field-pair">
+                  <div class="field">
+                    <label for="banner-opacity">Độ mờ ảnh nền (<span id="banner-opacity-value">0.68</span>)</label>
+                    <input id="banner-opacity" name="bannerOpacity" type="range" min="0" max="1" step="0.02" value="0.68">
+                  </div>
+                  <div class="field">
+                    <label for="banner-bg">Màu nền trang</label>
+                    <input id="banner-bg" name="bannerBg" type="color" value="#faf4ea">
+                  </div>
+                </div>
+                <div class="banner-upload-row">
+                  <input id="banner-file" type="file" accept="image/png,image/jpeg,image/webp">
+                  <button type="button" class="outline" id="upload-banner">Tải ảnh lên</button>
+                  <button type="button" class="outline" id="delete-banner" hidden>Xóa ảnh tùy chỉnh</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="settings-card">
+            <div class="settings-card-head">
+              <div>
+                <h2>3. Tùy chỉnh trang Hộp quà bí mật</h2>
+                <p>Chỉnh chế độ mở đầu, banner riêng cho trang hộp quà, màu cuống vé kết quả và ảnh 3 hộp quà.</p>
+              </div>
+            </div>
+            <div class="text-fields">
+              <div class="field">
+                <label for="gift-default-mode">Trang mở đầu khi vào link chính</label>
+                <select id="gift-default-mode" name="giftDefaultMode">
+                  <option value="wheel">Vòng quay Noel</option>
+                  <option value="gift">Hộp quà bí mật</option>
+                </select>
+              </div>
+              <div class="field">
+                <label class="consent" for="gift-allow-switch">
+                  <input id="gift-allow-switch" type="checkbox" checked>
+                  <span>Cho phép khách chuyển qua lại giữa Vòng quay và Hộp quà</span>
+                </label>
+              </div>
+            </div>
+            <div class="banner-editor gift-banner-editor">
+              <div class="banner-preview-box" id="gift-banner-preview-box">
+                <img id="gift-banner-preview-img" src="/noel.webp" alt="Xem trước banner hộp quà">
+              </div>
+              <div class="banner-controls">
+                <div class="field">
+                  <label for="gift-banner-mode">Banner nền trang Hộp quà bí mật</label>
+                  <select id="gift-banner-mode" name="giftBannerMode">
+                    <option value="inherit">Dùng chung với banner Vòng quay</option>
+                    <option value="default">Ảnh mặc định (Noel)</option>
+                    <option value="custom">Ảnh riêng đã tải lên</option>
+                    <option value="none">Không dùng ảnh (chỉ nền màu)</option>
+                  </select>
+                </div>
+                <div class="field-pair">
+                  <div class="field">
+                    <label for="gift-banner-opacity">Độ mờ nền Hộp quà (<span id="gift-banner-opacity-value">0.48</span>)</label>
+                    <input id="gift-banner-opacity" type="range" min="0" max="1" step="0.02" value="0.48">
+                  </div>
+                  <div class="field">
+                    <label for="gift-stub-color">Màu cuống vé hộp quà</label>
+                    <input id="gift-stub-color" type="color" value="#722037">
+                  </div>
+                </div>
+                <div class="banner-upload-row">
+                  <input id="gift-banner-file" type="file" accept="image/png,image/jpeg,image/webp">
+                  <button type="button" class="outline" id="upload-gift-banner">Tải banner riêng</button>
+                  <button type="button" class="outline" id="delete-gift-banner" hidden>Xóa banner riêng</button>
+                </div>
+              </div>
+            </div>
+            <div id="gift-boxes-editor" class="gift-boxes-editor"></div>
+          </section>
+
+          <section class="settings-card">
+            <div class="settings-card-head">
+              <div>
+                <h2>4. Sửa chữ hiển thị trên các trang</h2>
+                <p>Áp dụng cho trang Vòng quay, Hộp quà bí mật, kết quả nhận quà và hộp thoại Thể lệ.</p>
+              </div>
+            </div>
+            <div class="text-groups">
+              <fieldset class="text-group">
+                <legend>Chung &amp; điều hướng</legend>
+                <div class="text-fields">
+                  <div class="field"><label for="txt-brandName">Tên thương hiệu (Header)</label><input id="txt-brandName" maxlength="60"></div>
+                  <div class="field"><label for="txt-footerText">Chữ chân trang (Footer)</label><input id="txt-footerText" maxlength="80"></div>
+                  <div class="field"><label for="txt-rulesButtonText">Nút Thể lệ</label><input id="txt-rulesButtonText" maxlength="30"></div>
+                  <div class="field"><label for="txt-wheelTabLabel">Tab Vòng quay</label><input id="txt-wheelTabLabel" maxlength="30"></div>
+                  <div class="field"><label for="txt-giftTabLabel">Tab Hộp quà</label><input id="txt-giftTabLabel" maxlength="30"></div>
+                </div>
+              </fieldset>
+
+              <fieldset class="text-group">
+                <legend>Trang Vòng quay</legend>
+                <div class="text-fields">
+                  <div class="field"><label for="txt-wheelTitle">Tiêu đề dòng 1</label><input id="txt-wheelTitle" maxlength="60"></div>
+                  <div class="field"><label for="txt-wheelTitleAccent">Tiêu đề nhấn mạnh (màu xanh)</label><input id="txt-wheelTitleAccent" maxlength="60"></div>
+                  <div class="field span-2"><label for="txt-wheelLead">Mô tả ngắn dưới tiêu đề</label><textarea id="txt-wheelLead" rows="2" maxlength="240"></textarea></div>
+                  <div class="field"><label for="txt-entryTitle">Tiêu đề khung điền thông tin</label><input id="txt-entryTitle" maxlength="60"></div>
+                  <div class="field"><label for="txt-spinButtonText">Chữ nút quay</label><input id="txt-spinButtonText" maxlength="40"></div>
+                  <div class="field span-2"><label for="txt-wheelNote">Chú thích dưới vòng quay (để trống = tự đếm số quà)</label><input id="txt-wheelNote" maxlength="80"></div>
+                </div>
+              </fieldset>
+
+              <fieldset class="text-group">
+                <legend>Trang Hộp quà bí mật</legend>
+                <div class="text-fields">
+                  <div class="field"><label for="txt-giftTitle">Tiêu đề dòng 1</label><input id="txt-giftTitle" maxlength="60"></div>
+                  <div class="field"><label for="txt-giftTitleAccent">Tiêu đề nhấn mạnh (màu xanh)</label><input id="txt-giftTitleAccent" maxlength="60"></div>
+                  <div class="field span-2"><label for="txt-giftLead">Mô tả ngắn trang hộp quà</label><textarea id="txt-giftLead" rows="2" maxlength="240"></textarea></div>
+                  <div class="field"><label for="txt-giftContinueText">Nút Tiếp tục</label><input id="txt-giftContinueText" maxlength="40"></div>
+                  <div class="field"><label for="txt-giftOpenText">Nút Mở hộp</label><input id="txt-giftOpenText" maxlength="40"></div>
+                  <div class="field"><label for="txt-giftBoxRed">Tên hộp Đỏ</label><input id="txt-giftBoxRed" maxlength="30"></div>
+                  <div class="field"><label for="txt-giftBoxGreen">Tên hộp Xanh</label><input id="txt-giftBoxGreen" maxlength="30"></div>
+                  <div class="field"><label for="txt-giftBoxCream">Tên hộp Kem</label><input id="txt-giftBoxCream" maxlength="30"></div>
+                  <div class="field span-2"><label for="txt-giftNote">Ghi chú dưới hộp quà</label><input id="txt-giftNote" maxlength="200"></div>
+                  <div class="field span-2"><label for="txt-giftOpenedIntro">Chữ thông báo sau khi đã mở hộp</label><input id="txt-giftOpenedIntro" maxlength="120"></div>
+                </div>
+              </fieldset>
+
+              <fieldset class="text-group">
+                <legend>Kết quả &amp; Thể lệ</legend>
+                <div class="text-fields">
+                  <div class="field"><label for="txt-resultTitle">Tiêu đề khi trúng quà</label><input id="txt-resultTitle" maxlength="80"></div>
+                  <div class="field"><label for="txt-messengerButtonText">Nút mở Messenger</label><input id="txt-messengerButtonText" maxlength="50"></div>
+                  <div class="field"><label for="txt-voucherCodeLabel">Nhãn Mã voucher</label><input id="txt-voucherCodeLabel" maxlength="40"></div>
+                  <div class="field"><label for="txt-claimCodeLabel">Nhãn Mã nhận quà</label><input id="txt-claimCodeLabel" maxlength="40"></div>
+                  <div class="field span-2"><label for="txt-newPlayerButtonText">Nút chơi bằng SĐT khác</label><input id="txt-newPlayerButtonText" maxlength="50"></div>
+                  <div class="field"><label for="txt-wheelRulesTitle">Tiêu đề thể lệ vòng quay</label><input id="txt-wheelRulesTitle" maxlength="60"></div>
+                  <div class="field"><label for="txt-giftRulesTitle">Tiêu đề thể lệ hộp quà</label><input id="txt-giftRulesTitle" maxlength="60"></div>
+                  <div class="field span-2"><label for="txt-wheelRules">Các bước thể lệ vòng quay (mỗi dòng 1 bước)</label><textarea id="txt-wheelRules" rows="3"></textarea></div>
+                  <div class="field span-2"><label for="txt-giftRules">Nội dung thể lệ hộp quà</label><textarea id="txt-giftRules" rows="2" maxlength="500"></textarea></div>
+                  <div class="field span-2"><label for="txt-rulesDataNote">Ghi chú dữ liệu ở cuối thể lệ</label><textarea id="txt-rulesDataNote" rows="2" maxlength="400"></textarea></div>
+                </div>
+              </fieldset>
+            </div>
+          </section>
+        </form>
       </div>
-      <div class="pagination"><button class="outline" type="button" id="previous">Trang trước</button><span id="page" aria-live="polite"></span><button class="outline" type="button" id="next">Trang sau</button></div>
     </section>
   </main>
 </body>

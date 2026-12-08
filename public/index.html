@@ -23,21 +23,21 @@
     <div class="shell bar-inner">
       <a class="wordmark" href="/" aria-label="Trang chủ Noel may mắn">
         <span class="mark"><svg aria-hidden="true"><use href="/icons.svg#snow"></use></svg></span>
-        <span>Noel may mắn</span>
+        <span id="brand-name">Noel may mắn</span>
       </a>
       <nav class="play-modes" aria-label="Chọn cách chơi" hidden>
-        <a id="mode-wheel" href="#vong-quay" aria-current="page"><svg aria-hidden="true"><use href="/icons.svg#wheel"></use></svg>Vòng quay</a>
-        <a id="mode-gifts" href="#hop-qua"><svg aria-hidden="true"><use href="/icons.svg#gift"></use></svg>Hộp quà bí mật</a>
+        <a id="mode-wheel" href="#vong-quay" aria-current="page"><svg aria-hidden="true"><use href="/icons.svg#wheel"></use></svg><span id="mode-wheel-label">Vòng quay</span></a>
+        <a id="mode-gifts" href="#hop-qua"><svg aria-hidden="true"><use href="/icons.svg#gift"></use></svg><span id="mode-gifts-label">Hộp quà bí mật</span></a>
       </nav>
-      <button type="button" class="outline" id="rules-button"><svg aria-hidden="true"><use href="/icons.svg#info"></use></svg> Thể lệ</button>
+      <button type="button" class="outline" id="rules-button"><svg aria-hidden="true"><use href="/icons.svg#info"></use></svg> <span id="rules-button-label">Thể lệ</span></button>
     </div>
   </header>
   <main class="stage" id="main">
     <div class="shell stage-inner" id="wheel-screen">
       <div class="intro" data-enter>
         <div class="headline">
-          <h1>Vòng quay<br><em>Quà Noel</em></h1>
-          <p class="lead">Mỗi số điện thoại có một lượt chơi. Chọn quay vòng quay hoặc mở một hộp quà.</p>
+          <h1><span id="wheel-title-main">Vòng quay</span><br><em id="wheel-title-accent">Quà Noel</em></h1>
+          <p class="lead" id="wheel-lead">Mỗi số điện thoại có một lượt chơi. Chọn quay vòng quay hoặc mở một hộp quà.</p>
         </div>
         <div class="entry-panel" id="wheel-entry-panel">
           <form id="entry" novalidate aria-labelledby="entry-title">
@@ -68,9 +68,13 @@
             <h2 id="result-title" tabindex="-1">Bạn đã trúng quà!</h2>
             <p id="prize-name" class="prize-name"></p>
             <p id="message-status" class="message-status" role="status"></p>
-            <a class="btn primary messenger" id="messenger-link" target="_blank" rel="noopener noreferrer" hidden><svg aria-hidden="true"><use href="/icons.svg#chat"></use></svg> Mở Messenger nhận quà</a>
+            <a class="btn primary messenger" id="messenger-link" target="_blank" rel="noopener noreferrer" hidden><svg aria-hidden="true"><use href="/icons.svg#chat"></use></svg> <span id="messenger-link-label">Mở Messenger nhận quà</span></a>
+            <div id="voucher-row" class="claim-row" hidden>
+              <div><span id="voucher-code-label" class="code-label">Mã voucher</span><code id="voucher-code"></code></div>
+              <button id="copy-voucher-button" type="button" class="outline">Sao chép</button>
+            </div>
             <div class="claim-row">
-              <div><span class="code-label">Mã nhận quà</span><code id="claim-code"></code></div>
+              <div><span id="claim-code-label" class="code-label">Mã nhận quà</span><code id="claim-code"></code></div>
               <button id="copy-button" type="button" class="outline">Sao chép</button>
             </div>
             <p id="copy-status" class="sr-only" role="status"></p>
@@ -95,7 +99,7 @@
     </div>
     <section class="shell gift-screen" id="gift-screen" aria-labelledby="gift-title" hidden>
       <div class="gift-heading">
-        <h1 id="gift-title">Hộp quà <em>bí mật</em></h1>
+        <h1 id="gift-title"><span id="gift-title-main">Hộp quà</span> <em id="gift-title-accent">bí mật</em></h1>
         <p id="gift-intro">Chọn chiếc hộp bạn thích, điền thông tin rồi mở để nhận quà.</p>
       </div>
       <form id="gift-form" class="gift-form">
@@ -103,18 +107,18 @@
           <legend class="sr-only">Chọn một trong ba hộp quà</legend>
           <label class="gift-choice">
             <input type="radio" name="box" value="red" class="sr-only">
-            <img src="/gift-red.webp" width="420" height="420" loading="lazy" alt="">
-            <span class="gift-name"><span class="gift-radio" aria-hidden="true"></span>Đỏ nhung</span>
+            <img id="box-img-red" src="/gift-red.webp" width="420" height="420" loading="lazy" alt="">
+            <span class="gift-name"><span class="gift-radio" aria-hidden="true"></span><span id="box-name-red">Đỏ nhung</span></span>
           </label>
           <label class="gift-choice">
             <input type="radio" name="box" value="green" class="sr-only">
-            <img src="/gift-green.webp" width="420" height="420" loading="lazy" alt="">
-            <span class="gift-name"><span class="gift-radio" aria-hidden="true"></span>Xanh thông</span>
+            <img id="box-img-green" src="/gift-green.webp" width="420" height="420" loading="lazy" alt="">
+            <span class="gift-name"><span class="gift-radio" aria-hidden="true"></span><span id="box-name-green">Xanh thông</span></span>
           </label>
           <label class="gift-choice">
             <input type="radio" name="box" value="cream" class="sr-only">
-            <img src="/gift-cream.webp" width="420" height="420" loading="lazy" alt="">
-            <span class="gift-name"><span class="gift-radio" aria-hidden="true"></span>Kem tuyết</span>
+            <img id="box-img-cream" src="/gift-cream.webp" width="420" height="420" loading="lazy" alt="">
+            <span class="gift-name"><span class="gift-radio" aria-hidden="true"></span><span id="box-name-cream">Kem tuyết</span></span>
           </label>
         </fieldset>
         <button id="open-gift" type="submit" class="btn primary gift-action" disabled>Tiếp tục</button>
@@ -131,7 +135,7 @@
   </main>
   <footer class="footer">
     <div class="shell bar-inner">
-      <span>Noel may mắn</span>
+      <span id="footer-brand">Noel may mắn</span>
       <a href="/admin">Trang quản trị</a>
     </div>
   </footer>
