@@ -6,6 +6,7 @@ const submitLabel = submit.querySelector('span');
 const prizeList = $('prize-list');
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const storageKey = 'noel-2026-play';
+const pendingAdKey = 'noel-2026-pending-ad';
 
 const icons = {
   ticket: 'M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4V7zm12 2v1m0 2v1m0 2v1',
@@ -20,8 +21,38 @@ let settledAngle = 0;
 let busy = false;
 let poll;
 let token;
-try { token = localStorage.getItem(storageKey); } catch { /* The current tab can still play. */ }
-const adId = new URLSearchParams(location.search).get('ad_id');
+let storage;
+let tabAdId = null;
+try {
+  storage = window.localStorage;
+  token = storage.getItem(storageKey);
+} catch { /* The current tab can still play. */ }
+
+function validAdId(value) {
+  return typeof value === 'string' && /^\d{1,32}$/.test(value) ? value : null;
+}
+
+function rememberAd(id) {
+  tabAdId = id;
+  try {
+    if (id) storage?.setItem(pendingAdKey, id);
+    else storage?.removeItem(pendingAdKey);
+  } catch { storage = null; }
+}
+
+function pendingAd() {
+  try {
+    if (storage) return validAdId(storage.getItem(pendingAdKey));
+  } catch { /* Use the link seen in this tab when storage is unavailable. */ }
+  return tabAdId;
+}
+
+function linkAd() {
+  return validAdId(new URLSearchParams(location.search).get('ad_id'));
+}
+
+const landingAd = linkAd();
+if (landingAd) rememberAd(landingAd);
 
 const giftForm = $('gift-form');
 const openGift = $('open-gift');
@@ -76,6 +107,7 @@ giftForm.addEventListener('submit', event => {
 $('new-player').addEventListener('click', () => {
   clearInterval(poll);
   remember(null);
+  rememberAd(linkAd());
   currentResult = null;
   giftEntryOpen = false;
   form.reset();
@@ -221,6 +253,7 @@ async function refreshMessage() {
 }
 
 async function showResult(result, animate) {
+  rememberAd(null);
   if (result.mode === 'gift') {
     const choice = giftForm.elements.box;
     choice.value = result.box;
@@ -272,12 +305,17 @@ form.addEventListener('submit', async event => {
   try {
     const response = await fetch('/api/play', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ mode: activeMode, box, name: values.get('name'), phone: values.get('phone'), birthYear: values.get('birthYear'), consent: true, token, adId }),
+      body: JSON.stringify({ mode: activeMode, box, name: values.get('name'), phone: values.get('phone'), birthYear: values.get('birthYear'), consent: true, token, adId: pendingAd() }),
     });
     const body = await response.json();
-    if (response.status === 409 && body.result) return await showResult(body.result, false);
-    if (!response.ok) return showError(body.error, body.fields);
-    await showResult(body, true);
+    const recovered = response.status === 409 && body.result;
+    if (!response.ok && !recovered) return showError(body.error, body.fields);
+    const url = new URL(location.href);
+    if (url.searchParams.has('ad_id')) {
+      url.searchParams.delete('ad_id');
+      history.replaceState(null, '', url);
+    }
+    await showResult(recovered || body, response.ok);
   } catch {
     showError('Chưa nhận được kết quả. Hãy thử lại để kiểm tra lượt chơi của bạn.');
   } finally {
